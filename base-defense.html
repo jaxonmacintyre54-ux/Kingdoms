@@ -39,7 +39,7 @@ const playerBase=new THREE.Group();playerBase.position.set(0,0,155);scene.add(pl
 const enemyBase=new THREE.Group();enemyBase.position.set(0,0,-190);scene.add(enemyBase);
 function fortress(g,color,label){const stone=mat(color),roof=mat(0x39484b);const core=new THREE.Mesh(new THREE.BoxGeometry(24,12,24),stone);core.position.y=6;g.add(core);for(let x of [-14,14])for(let z of [-14,14]){let t=new THREE.Mesh(new THREE.BoxGeometry(7,19,7),stone);t.position.set(x,9.5,z);g.add(t);let r=new THREE.Mesh(new THREE.ConeGeometry(5,7,4),roof);r.position.set(x,22,z);r.rotation.y=Math.PI/4;g.add(r);}const flag=new THREE.Mesh(new THREE.BoxGeometry(.5,16,.5),mat(0xddddc2));flag.position.set(0,22,0);g.add(flag);const cloth=new THREE.Mesh(new THREE.BoxGeometry(8,4,.3),mat(color));cloth.position.set(4,27,0);g.add(cloth);const ring=new THREE.Mesh(new THREE.TorusGeometry(23,.7,6,48),mat(color));ring.rotation.x=Math.PI/2;ring.position.y=.4;g.add(ring);}
 fortress(playerBase,0x429d83,'YOUR BASE');fortress(enemyBase,0xc65d50,'ENEMY BASE');
-const walls=[],troops=[],enemies=[],projectiles=[],effects=[];let gold=500,hp=100,enemyHp=500,wave=0,tool='wall',running=false,paused=false,gameOver=false,simSpeed=1,spawnClock=0,elapsed=0,dragBuild=null,preview=null,trainingReady=false,currentWave=null,playerTroopLosses=0,autoDefense=false,defenseThinkClock=0,defenseBuildCount=0;
+const walls=[],troops=[],enemies=[],projectiles=[],effects=[],wallCells=new Set();let gold=500,hp=100,enemyHp=500,wave=0,tool='wall',running=false,paused=false,gameOver=false,simSpeed=1,spawnClock=0,elapsed=0,dragBuild=null,preview=null,trainingReady=false,currentWave=null,playerTroopLosses=0,autoDefense=false,defenseThinkClock=0,defenseBuildCount=0;
 const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2(),groundPlane=new THREE.Plane(new THREE.Vector3(0,1,0),0);
 const wallMat=mat(0x9da8a4),rifleMat=mat(0x5bc79a),sniperMat=mat(0x71bce0),heavyMat=mat(0xd3ad61),enemyMat=mat(0xd65f56);const projectileGeo=new THREE.SphereGeometry(.85,5,5),playerShotMat=new THREE.MeshBasicMaterial({color:0x9cf3cf}),enemyShotMat=new THREE.MeshBasicMaterial({color:0xff8065});
 const unitGeom={body:new THREE.CapsuleGeometry(1.2,2.4,3,6),head:new THREE.SphereGeometry(.9,7,6)};
@@ -47,7 +47,7 @@ const gridSize=10,half=220;
 function cell(x,z){return {x:Math.round(x/gridSize),z:Math.round(z/gridSize)}}
 function world(c){return {x:c.x*gridSize,z:c.z*gridSize}}
 function key(x,z){return x+','+z}
-function occupied(c){return walls.some(w=>w.hp>0&&w.cells.some(v=>v.x===c.x&&v.z===c.z))}
+function occupied(c){return wallCells.has(key(c.x,c.z))}
 function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
 function addLog(s){$('log').textContent=s}
 function ui(){$('resource').textContent=Math.floor(gold);$('gold').textContent='◆ '+Math.floor(gold);$('troopCount').textContent=troops.length;$('enemyCount').textContent=enemies.length;$('waveCount').textContent=wave;$('wave').textContent='WAVE '+wave;$('health').textContent='BASE '+Math.ceil(hp)+'%';$('enemyHealth').textContent='ENEMY '+Math.ceil(enemyHp/5)+'%';$('enemyHpCount').textContent=Math.ceil(enemyHp/5)+'%';$('hpbar').style.width=hp+'%';$('phase').textContent=gameOver?'BASE LOST':running?(paused?'PAUSED':'BATTLE LIVE'):'BUILD PHASE';}
@@ -69,7 +69,7 @@ function placeWallLine(a,b){
 }
 function buildWall(c,angle=0,exact=null){
  if(c.x<-21||c.x>21||c.z<-21||c.z>21||Math.abs(c.x*10)<24&&Math.abs(c.z*10-155)<23||occupied(c)||gold<15)return false;
- const p=exact||world(c),g=new THREE.Group();const block=new THREE.Mesh(new THREE.BoxGeometry(10,8,3.8),wallMat);block.position.y=4;g.add(block);const cap=new THREE.Mesh(new THREE.BoxGeometry(10.4,.8,4.2),mat(0xbcc5b9));cap.position.y=8.4;g.add(cap);g.position.set(p.x,0,p.z);g.rotation.y=-angle;scene.add(g);walls.push({mesh:g,cells:[c],x:p.x,z:p.z,hp:180,max:180});gold-=15;return true;
+ const p=exact||world(c),g=new THREE.Group();const block=new THREE.Mesh(new THREE.BoxGeometry(10,8,3.8),wallMat);block.position.y=4;g.add(block);const cap=new THREE.Mesh(new THREE.BoxGeometry(10.4,.8,4.2),mat(0xbcc5b9));cap.position.y=8.4;g.add(cap);g.position.set(p.x,0,p.z);g.rotation.y=-angle;scene.add(g);walls.push({mesh:g,cells:[c],x:p.x,z:p.z,hp:180,max:180});wallCells.add(key(c.x,c.z));gold-=15;return true;
 }
 function spawnTroop(type,x,z){
  const cost={rifle:55,sniper:95,heavy:130,assault:85}[type];if(gold<cost||x<-210||x>210||z<-210||z>210||occupied(cell(x,z))||Math.abs(x)<23&&Math.abs(z-155)<25||troops.some(t=>Math.hypot(t.x-x,t.z-z)<5))return false;
@@ -103,7 +103,7 @@ function persist(){try{localStorage.setItem('aiwar-policy-v2',JSON.stringify({..
 function learnFromLayout(){const f=features();experience.push({f,label:null});if(experience.length>180)experience.shift();onlineSamples++;$('samples').textContent=NN.samples;$('adapt').textContent=Math.min(99,Math.round(onlineSamples/4))+'%';persist();}
 function learnFromBattle(){if(!currentWave)return;const damage=Math.max(0,currentWave.startHp-hp),kills=playerTroopLosses-currentWave.startLosses,success=damage>5||kills>0,chosen=currentWave.plan,target=success?chosen:teacher(currentWave.layout);strategyWins[chosen]=clamp(strategyWins[chosen]+(success?1.4:-.9),-5,8);experience.push({f:currentWave.layout,label:success?chosen:target});if(experience.length>180)experience.shift();for(let n=0;n<28;n++){const sample=experience[Math.floor(Math.random()*experience.length)];if(sample&&sample.label!==null)train(sample.f,sample.label,.025);}onlineSamples++;persist();$('samples').textContent=NN.samples;$('adapt').textContent=Math.min(99,Math.round(onlineSamples/4))+'%';addLog(success?'AI learned: its attack caused damage or eliminated defenders, so it reinforced that tactic.':'AI learned: your defense stopped the attack, so it weakened that tactic and trained a counter.');currentWave=null;}
 function choosePlan(){const f=features(),out=forward(f),ranked=out.p.map((p,i)=>({i,score:p+strategyWins[i]*.035})).sort((a,b)=>b.score-a.score);let plan=ranked[0].i;if(Math.random()<.08)plan=ranked[1].i;return {idx:plan,confidence:out.p[plan]};}
-function cellBlocked(x,z){if(x<-22||x>22||z<-22||z>22)return true;return walls.some(w=>w.hp>0&&w.cells.some(c=>c.x===x&&c.z===z));}
+function cellBlocked(x,z){if(x<-22||x>22||z<-22||z>22)return true;return wallCells.has(key(x,z));}
 function findPath(startX,startZ,goalX,goalZ){
  const s=cell(startX,startZ),g=cell(goalX,goalZ),q=[s],prev=new Map([[key(s.x,s.z),null]]),cost=new Map([[key(s.x,s.z),0]]);let end=null;
  for(let n=0;n<1800&&n<q.length;n++){const cur=q[n];if(Math.abs(cur.x-g.x)+Math.abs(cur.z-g.z)<2){end=cur;break;}
@@ -136,7 +136,7 @@ function update(dt,skipUi=false){
    const dBase=Math.hypot(t.x,t.z+190);
    if(dBase<=t.range){if(t.cool<=0){t.cool=t.rate;shoot(t,{x:0,z:-190},false);projectiles[projectiles.length-1].baseTarget=true;}}
    else{
-    if(t.repath<=0||!t.path){t.path=findPath(t.x,t.z,0,-190);t.pathAt=0;t.repath=2;}
+    if(t.repath<=0||!t.path){t.path=findPath(t.x,t.z,0,-190);t.pathAt=0;t.repath=4;}
     t.repath-=dt;const p=t.path?.[Math.min(t.pathAt,t.path.length-1)];
     if(p){const dx=p.x-t.x,dz=p.z-t.z,d=Math.hypot(dx,dz);if(d<2)t.pathAt++;else{t.x+=dx/d*13*dt*10;t.z+=dz/d*13*dt*10;t.mesh.position.set(t.x,0,t.z);t.mesh.rotation.y=Math.atan2(dx,dz);}}
    }
@@ -145,8 +145,8 @@ function update(dt,skipUi=false){
  for(const e of [...enemies]){
   e.cool-=dt;const target=nearestTroop(e);if(target){hitTarget(e,target,dt);continue;}
   const wall=walls.find(w=>w.hp>0&&w.cells.some(c=>Math.hypot(c.x*10-e.x,c.z*10-e.z)<10));
-  if(wall){if(e.cool<=0){e.cool=1;wall.hp-=e.damage;if(wall.hp<=0){scene.remove(wall.mesh);walls.splice(walls.indexOf(wall),1);addLog('Enemy breached one of your wall sections. The AI records the breakthrough.');}}continue;}
-  if(e.repath<=0||!e.path){e.path=findPath(e.x,e.z,0,155);e.pathAt=0;e.repath=2.2;}
+  if(wall){if(e.cool<=0){e.cool=1;wall.hp-=e.damage;if(wall.hp<=0){scene.remove(wall.mesh);for(const c of wall.cells)wallCells.delete(key(c.x,c.z));walls.splice(walls.indexOf(wall),1);addLog('Enemy breached one of your wall sections. The AI records the breakthrough.');}}continue;}
+  if(e.repath<=0||!e.path){e.path=findPath(e.x,e.z,0,155);e.pathAt=0;e.repath=4.4;}
   e.repath-=dt;const p=e.path?.[Math.min(e.pathAt,e.path.length-1)];
   if(p){const dx=p.x-e.x,dz=p.z-e.z,d=Math.hypot(dx,dz);if(d<2)e.pathAt++;else{e.x+=dx/d*e.speed*dt*10;e.z+=dz/d*e.speed*dt*10;e.mesh.position.set(e.x,0,e.z);e.mesh.rotation.y=Math.atan2(dx,dz);}}
   else{e.z+=e.speed*dt*7;}
@@ -175,7 +175,7 @@ function placeTroopLine(a,b,type){const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,
 let buildPointer=null,ignoreOrbit=false;
 canvas.addEventListener('pointerdown',e=>{if(e.button!==0||!trainingReady||running&&paused)return;const p=getPoint(e);if(!p)return;buildPointer={start:p,end:p,id:e.pointerId};controls.enabled=false;canvas.setPointerCapture(e.pointerId);});
 canvas.addEventListener('pointermove',e=>{if(!buildPointer||e.pointerId!==buildPointer.id)return;const p=getPoint(e);if(p)buildPointer.end=p;});
-canvas.addEventListener('pointerup',e=>{if(!buildPointer||e.pointerId!==buildPointer.id)return;const {start,end}=buildPointer;buildPointer=null;controls.enabled=true;let count=0;if(tool==='wall')count=placeWallLine(start,end);else if(tool==='delete'){for(const w of [...walls])if(w.cells.some(c=>{const p=world(c);return Math.hypot(p.x-end.x,p.z-end.z)<9;})){scene.remove(w.mesh);walls.splice(walls.indexOf(w),1);count++;}}else if(tool==='rifle'||tool==='sniper'||tool==='heavy'||tool==='assault')count=placeTroopLine(start,end,tool);if(count){learnFromLayout();addLog(count+' '+tool+' placement(s) recorded. Enemy strategy model updated.');}ui();});
+canvas.addEventListener('pointerup',e=>{if(!buildPointer||e.pointerId!==buildPointer.id)return;const {start,end}=buildPointer;buildPointer=null;controls.enabled=true;let count=0;if(tool==='wall')count=placeWallLine(start,end);else if(tool==='delete'){for(const w of [...walls])if(w.cells.some(c=>{const p=world(c);return Math.hypot(p.x-end.x,p.z-end.z)<9;})){scene.remove(w.mesh);for(const c of w.cells)wallCells.delete(key(c.x,c.z));walls.splice(walls.indexOf(w),1);count++;}}else if(tool==='rifle'||tool==='sniper'||tool==='heavy'||tool==='assault')count=placeTroopLine(start,end,tool);if(count){learnFromLayout();addLog(count+' '+tool+' placement(s) recorded. Enemy strategy model updated.');}ui();});
 canvas.addEventListener('pointercancel',()=>{buildPointer=null;controls.enabled=true;});
 document.querySelectorAll('[data-tool]').forEach(b=>b.addEventListener('click',()=>{tool=b.dataset.tool;document.querySelectorAll('[data-tool]').forEach(x=>x.classList.toggle('active',x===b));}));
 $('repair').onclick=()=>{if(gold>=80&&hp<100){gold-=80;hp=Math.min(100,hp+35);ui();}};
@@ -185,7 +185,7 @@ $('speed').onclick=()=>{simSpeed=simSpeed===1?2:simSpeed===2?4:simSpeed===4?1000
 $('zoomIn').onclick=()=>{camera.position.sub(controls.target).multiplyScalar(.82).add(controls.target);};
 $('zoomOut').onclick=()=>{camera.position.sub(controls.target).multiplyScalar(1.22).add(controls.target);};
 $('center').onclick=()=>{controls.target.set(0,0,0);camera.position.set(0,230,340);};
-$('reset').onclick=()=>{for(const a of [...walls,...troops,...enemies])scene.remove(a.mesh);for(const p of projectiles)scene.remove(p.mesh);walls.length=troops.length=enemies.length=projectiles.length=0;gold=500;hp=100;enemyHp=500;wave=0;playerTroopLosses=0;currentWave=null;running=paused=gameOver=false;autoDefense=false;defenseThinkClock=0;defenseBuildCount=0;spawnClock=0;elapsed=0;simSpeed=1;$('speed').textContent='Speed 1×';$('trainSpeed').textContent='Normal';$('aiMode').textContent='▶ AI vs AI';$('defenderPlan').textContent='Standby';$('pause').textContent='Ⅱ Pause';addLog('Fresh defense. The enemy keeps its learned model and starts with your previous battle knowledge.');ui();};
+$('reset').onclick=()=>{for(const a of [...walls,...troops,...enemies])scene.remove(a.mesh);for(const p of projectiles)scene.remove(p.mesh);walls.length=troops.length=enemies.length=projectiles.length=0;wallCells.clear();gold=500;hp=100;enemyHp=500;wave=0;playerTroopLosses=0;currentWave=null;running=paused=gameOver=false;autoDefense=false;defenseThinkClock=0;defenseBuildCount=0;spawnClock=0;elapsed=0;simSpeed=1;$('speed').textContent='Speed 1×';$('trainSpeed').textContent='Normal';$('aiMode').textContent='▶ AI vs AI';$('defenderPlan').textContent='Standby';$('pause').textContent='Ⅱ Pause';addLog('Fresh defense. The enemy keeps its learned model and starts with your previous battle knowledge.');ui();};
 pretrain();$('modelState').textContent='PRE-TRAINED + BATTLE LEARNING';$('samples').textContent=NN.samples;ui();resize();requestAnimationFrame(animate);
 </script>
 </body></html>
