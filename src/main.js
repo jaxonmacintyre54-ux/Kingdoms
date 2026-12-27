@@ -17,12 +17,13 @@ sun.position.set(-40, 80, 35);
 scene.add(sun);
 
 const mat = color => new THREE.MeshStandardMaterial({color, roughness:.92});
+resourceMaterials={food:mat(0x7fae4e),gold:mat(0xc4a64b),iron:mat(0x68747b),bronze:mat(0xb87542),stone:mat(0x999a98),animals:mat(0xd8d0b8)};
 const shared = {
   grass:mat(0x52794c), darkGrass:mat(0x3e6740), stone:mat(0xaaa58f),
   wood:mat(0x725239), roof:mat(0x655044), skin:mat(0xd5ad86),
   leather:mat(0x59432e), gold:mat(0xc4a64b), forest:mat(0x356b3d)
 };
-const resourceMaterials={food:mat(0x7fae4e),gold:mat(0xc4a64b),iron:mat(0x68747b),bronze:mat(0xb87542),stone:mat(0x999a98),animals:mat(0xd8d0b8)};
+var resourceMaterials;
 const WORLD = 3200;
 let terrainSeedX=0,terrainSeedZ=0,terrainGroup=null;
 const terrainHeight = (x,z) => {
