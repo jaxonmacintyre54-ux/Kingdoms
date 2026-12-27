@@ -453,17 +453,57 @@ function event(message){
   while($('#eventLog').children.length>15)$('#eventLog').lastChild.remove();
 }
 
-// Utility-scored decisions replace random choices: urgent shortages take priority,
-// then the AI invests in defence, population and a force sized for its target.
-// Small per-kingdom feed-forward neural policy: 8 inputs -> 8 hidden neurons -> 6 action scores.
-// Weights are initialized per kingdom and updated online from battle and expansion outcomes.
+// Pre-trained 8 -> 100 -> 6 neural policy. Each kingdom receives its own copy
+// of a shared policy trained on synthetic strategy situations, then learns online.
+let pretrainedBrain=null;
+function trainStarterBrain(){
+  if(pretrainedBrain)return pretrainedBrain;
+  const rand=()=>((Math.random()-.5)*.18);
+  const w1=Array.from({length:100},()=>Array.from({length:8},rand)),b1=Array(100).fill(0);
+  const w2=Array.from({length:6},()=>Array.from({length:100},rand)),b2=Array(6).fill(0);
+  const samples=[];
+  for(let i=0;i<420;i++){
+    const food=Math.random(),wood=Math.random(),gold=Math.random(),army=Math.random();
+    const threat=Math.random(),enemy=Math.random(),wins=Math.random(),land=Math.random();
+    const x=[food,wood,gold,army,threat,enemy,wins,land];
+    const y=[
+      Math.max(.05,Math.min(.95,.12+(1-food)*.72+(wood-.5)*.12)),
+      Math.max(.05,Math.min(.95,.12+(wood*.22+gold*.3)+(1-land)*.22)),
+      Math.max(.05,Math.min(.95,.08+(1-army)*.42+gold*.18+(1-threat)*.12)),
+      Math.max(.05,Math.min(.95,.08+threat*.72+enemy*.2)),
+      Math.max(.05,Math.min(.95,.12+(1-land)*.58+wood*.12)),
+      Math.max(.05,Math.min(.95,.08+enemy*.48+army*.2+wins*.18))
+    ];
+    samples.push({x,y});
+  }
+  for(let epoch=0;epoch<8;epoch++){
+    for(let n=samples.length-1;n>0;n--){const j=Math.floor(Math.random()*(n+1));[samples[n],samples[j]]=[samples[j],samples[n]];}
+    for(const sample of samples){
+      const h=new Array(100);
+      for(let j=0;j<100;j++){let v=b1[j];for(let x=0;x<8;x++)v+=w1[j][x]*sample.x[x];h[j]=Math.tanh(v);}
+      for(let o=0;o<6;o++){
+        let v=b2[o];for(let j=0;j<100;j++)v+=w2[o][j]*h[j];
+        const out=1/(1+Math.exp(-Math.max(-8,Math.min(8,v))));
+        const err=out-sample.y[o],rate=.045;
+        for(let j=0;j<100;j++){
+          const old=w2[o][j],back=err*old*(1-h[j]*h[j]);
+          w2[o][j]-=rate*err*h[j];
+          for(let x=0;x<8;x++)w1[j][x]-=rate*.12*back*sample.x[x];
+          b1[j]-=rate*.12*back;
+        }
+        b2[o]-=rate*err;
+      }
+    }
+  }
+  pretrainedBrain={w1,b1,w2,b2};
+  return pretrainedBrain;
+}
 function initBrain(k){
   if(k.nn)return k.nn;
-  const rand=()=>((Math.random()-.5)*.32);
-  const personality=k.personality||PERSONALITIES[4];
-  const nn={w1:Array.from({length:8},()=>Array.from({length:8},rand)),b1:Array(8).fill(0),
-    w2:Array.from({length:6},()=>Array.from({length:8},rand)),b2:[0,0,0,0,0,0],
-    hidden:Array(8).fill(0),outputs:Array(6).fill(.5),lastAction:-1,updates:0};
+  const base=trainStarterBrain(),personality=k.personality||PERSONALITIES[4];
+  const nn={w1:base.w1.map(row=>row.slice()),b1:base.b1.slice(),
+    w2:base.w2.map(row=>row.slice()),b2:base.b2.slice(),
+    hidden:Array(100).fill(0),outputs:Array(6).fill(.5),lastAction:-1,updates:0,pretrained:true};
   nn.b2[0]+=(personality.economy-1)*.28;
   nn.b2[1]+=(personality.economy-1)*.22;
   nn.b2[2]+=(personality.army-1)*.3;
@@ -479,19 +519,19 @@ function think(k,enemy,threatened,winRate){
     enemy?Math.max(0,1-Math.hypot(enemy.x-k.x,enemy.z-k.z)/2600):0,
     winRate,Math.min(1,(k.landRadius||0)/500)
   ];
-  for(let h=0;h<8;h++){let v=nn.b1[h];for(let x=0;x<8;x++)v+=nn.w1[h][x]*inputs[x];nn.hidden[h]=Math.tanh(v);}
-  for(let o=0;o<6;o++){let v=nn.b2[o];for(let h=0;h<8;h++)v+=nn.w2[o][h]*nn.hidden[h];nn.outputs[o]=1/(1+Math.exp(-Math.max(-8,Math.min(8,v))));}
+  for(let h=0;h<100;h++){let v=nn.b1[h];for(let x=0;x<8;x++)v+=nn.w1[h][x]*inputs[x];nn.hidden[h]=Math.tanh(v);}
+  for(let o=0;o<6;o++){let v=nn.b2[o];for(let h=0;h<100;h++)v+=nn.w2[o][h]*nn.hidden[h];nn.outputs[o]=1/(1+Math.exp(-Math.max(-8,Math.min(8,v))));}
   nn.inputs=inputs;return nn.outputs;
 }
 function rewardBrain(k,action,reward){
   const nn=k?.nn;if(!nn||action<0||action>=6)return;
-  const rate=.018,err=Math.max(-1,Math.min(1,reward))*(1-nn.outputs[action]);
-  for(let h=0;h<8;h++){
+  const rate=.006,err=Math.max(-1,Math.min(1,reward))*(1-nn.outputs[action]);
+  for(let h=0;h<100;h++){
     const grad=err*nn.hidden[h],old=nn.w2[action][h];
     nn.w2[action][h]+=rate*grad;
     const back=err*old*(1-nn.hidden[h]*nn.hidden[h]);
-    for(let x=0;x<8;x++)nn.w1[h][x]+=rate*.35*back*nn.inputs[x];
-    nn.b1[h]+=rate*.35*back;
+    for(let x=0;x<8;x++)nn.w1[h][x]+=rate*.2*back*nn.inputs[x];
+    nn.b1[h]+=rate*.2*back;
   }
   nn.b2[action]+=rate*err;nn.updates++;
 }
@@ -512,7 +552,7 @@ function ai(k){
   const armyBusy=armies.some(a=>a.owner===k.id);
   const farmCount=k.buildings.filter(b=>b.type==='farm').length;
   const houseCount=k.buildings.filter(b=>b.type==='house').length;
-  const wallLimit=threatened?18:Math.min(6,Math.round(3+personality.wall*2));
+  const wallLimit=threatened?32:(k.landRadius>115?24:16);
   const hasHall=k.buildings.some(b=>b.type==='hall');
 
   // Strategy learning: successful raids reward measured aggression; failed raids
@@ -570,10 +610,9 @@ function ai(k){
   }
 
   // Fortifications are deliberately limited unless an enemy is nearby.
-  const shouldFortify=(threatened||k.hp<75||personality.name==='Guardian'&&k.wallLevel<6||(k.landRadius>100&&k.wallLevel<4&&k.wood>=12))&&policy[3]>.2;
-  if(shouldFortify&&k.wallLevel<wallLimit&&k.wood>=12){
-    const chance=Math.min(.9,.35*personality.wall+.25*k.learned.defense);
-    if(Math.random()<chance){markBrainAction(k,3);k.wood-=12;buildWall(k);return;}
+  const shouldFortify=threatened||k.hp<75||k.landRadius>78||personality.name==='Guardian';
+  if(shouldFortify&&k.wallLevel<wallLimit&&k.wood>=8&&policy[3]>.12){
+    markBrainAction(k,3);k.wood-=8;buildWall(k);return;
   }
   const towerLimit=threatened?4:(personality.name==='Guardian'?3:1);
   if(k.towers<towerLimit&&k.wood>=14&&k.gold>=8&&(threatened||k.barracks>0)){
