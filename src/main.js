@@ -75,7 +75,7 @@ function makeTerrain() {
     scene.add(bank);
   }
   for(const z of [-75,75]){
-    const x=24+Math.sin(z*.025)*17,y=terrainHeight(x,z)+.72,bridge=new THREE.Group();bridge.position.set(x,y,z);
+    const x=24+Math.sin(z*.025)*17,y=terrainHeight(x,z)+2.8,bridge=new THREE.Group();bridge.position.set(x,y,z);
     for(let i=0;i<7;i++){const plank=new THREE.Mesh(new THREE.BoxGeometry(2.2,.32,5.2),shared.wood);plank.position.x=(i-3)*2.05;bridge.add(plank);}
     const railMat=mat(0x59432e);
     for(const side of [-1,1]){const rail=new THREE.Mesh(new THREE.BoxGeometry(14,.25,.22),railMat);rail.position.set(0,1.05,side*2.35);bridge.add(rail);}
