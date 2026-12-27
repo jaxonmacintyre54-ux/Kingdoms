@@ -278,7 +278,7 @@ function nearest(k,type){
     const dx=n.x-k.x,dz=n.z-k.z,d=Math.hypot(dx,dz);
     const angle=Math.atan2(dz,dx),sector=((Math.round(angle/(Math.PI*2)*72)%72)+72)%72;
     const localEdge=k.landRadius+(k.borderOffsets?.[sector]||0)-12;
-    if(d<=Math.max(70,localEdge)**2&&d<d0){d0=d;best=n;}
+    if(d*d<=Math.max(70,localEdge)**2&&d<d0){d0=d;best=n;}
   }
   return best;
 }
@@ -538,6 +538,10 @@ function moveWorkers(moveDt){
             if(k.boats>0){
               w.usingBoat=true;k.boats--;makeClaimerBoat(w);
               event(k.name+' sends its land claimer across the river by boat.');
+            }else if(k.wood>=18&&k.gold>=4){
+              k.wood-=18;k.gold-=4;k.boats=(k.boats||0)+1;
+              w.usingBoat=true;k.boats--;makeClaimerBoat(w);
+              event(k.name+' builds a small boat so its land claimer can cross the river.');
             }else{
               const bridges=[-750,750].map(z=>({z,x:riverXAt(z)}))
                 .sort((a,b)=>Math.hypot(a.x-w.mesh.position.x,a.z-w.mesh.position.z)+Math.hypot(a.x-p.x,a.z-p.z)-Math.hypot(b.x-w.mesh.position.x,b.z-w.mesh.position.z)-Math.hypot(b.x-p.x,b.z-p.z));
