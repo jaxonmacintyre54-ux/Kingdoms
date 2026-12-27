@@ -304,14 +304,61 @@ function cameraUpdate(){
   camera.lookAt(target);
 }
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
-canvas.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,yaw:camYaw,pitch:camPitch,tx:target.x,tz:target.z,button:e.button};canvas.setPointerCapture(e.pointerId);});
-canvas.addEventListener('pointermove',e=>{
-  if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
-  if(drag.button===2||drag.button===1){const s=camDist*.003;target.x=drag.tx-dx*Math.cos(camYaw)*s+dy*Math.sin(camYaw)*s;target.z=drag.tz+dx*Math.sin(camYaw)*s+dy*Math.cos(camYaw)*s;}
-  else{camYaw=drag.yaw-dx*.006;camPitch=Math.max(.18,Math.min(1.48,drag.pitch+dy*.005));}
-  cameraUpdate();
+const activePointers=new Map();
+let touchGesture=null;
+function pointerDistance(){
+  const p=[...activePointers.values()];
+  return p.length<2?0:Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y);
+}
+function pointerMidpoint(){
+  const p=[...activePointers.values()];
+  return {x:(p[0].x+p[1].x)/2,y:(p[0].y+p[1].y)/2};
+}
+canvas.addEventListener('pointerdown',e=>{
+  activePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  canvas.setPointerCapture(e.pointerId);
+  if(activePointers.size===1){
+    drag={x:e.clientX,y:e.clientY,yaw:camYaw,pitch:camPitch,tx:target.x,tz:target.z,button:e.button};
+  }else if(activePointers.size===2){
+    const mid=pointerMidpoint();
+    touchGesture={distance:pointerDistance(),midX:mid.x,midY:mid.y,camDist,targetX:target.x,targetZ:target.z,yaw:camYaw};
+    drag=null;
+  }
 });
-canvas.addEventListener('pointerup',()=>drag=null);
+canvas.addEventListener('pointermove',e=>{
+  if(!activePointers.has(e.pointerId))return;
+  activePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(activePointers.size>=2&&touchGesture){
+    const mid=pointerMidpoint(),dist=pointerDistance();
+    camDist=Math.max(20,Math.min(360,touchGesture.camDist-(dist-touchGesture.distance)*.45));
+    const scale=camDist*.003;
+    target.x=touchGesture.targetX-(mid.x-touchGesture.midX)*Math.cos(camYaw)*scale+(mid.y-touchGesture.midY)*Math.sin(camYaw)*scale;
+    target.z=touchGesture.targetZ+(mid.x-touchGesture.midX)*Math.sin(camYaw)*scale+(mid.y-touchGesture.midY)*Math.cos(camYaw)*scale;
+    cameraUpdate();
+  }else if(drag){
+    const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+    if(drag.button===2||drag.button===1){
+      const s=camDist*.003;
+      target.x=drag.tx-dx*Math.cos(camYaw)*s+dy*Math.sin(camYaw)*s;
+      target.z=drag.tz+dx*Math.sin(camYaw)*s+dy*Math.cos(camYaw)*s;
+    }else{
+      camYaw=drag.yaw-dx*.006;
+      camPitch=Math.max(.18,Math.min(1.48,drag.pitch+dy*.005));
+    }
+    cameraUpdate();
+  }
+});
+function releasePointer(e){
+  activePointers.delete(e.pointerId);
+  if(activePointers.size===0){drag=null;touchGesture=null;}
+  else if(activePointers.size===1){
+    const p=[...activePointers.values()][0];
+    drag={x:p.x,y:p.y,yaw:camYaw,pitch:camPitch,tx:target.x,tz:target.z,button:0};
+    touchGesture=null;
+  }
+}
+canvas.addEventListener('pointerup',releasePointer);
+canvas.addEventListener('pointercancel',releasePointer);
 canvas.addEventListener('wheel',e=>{e.preventDefault();camDist=Math.max(20,Math.min(360,camDist+e.deltaY*.08));cameraUpdate();},{passive:false});
 window.addEventListener('keydown',e=>{
   const f=e.key.toLowerCase(),s=camDist*.035;
