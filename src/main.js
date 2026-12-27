@@ -220,7 +220,7 @@ function spawnArmy(k,targetKing){
   for(let i=0;i<count;i++){const u=person(k.color);u.scale.setScalar(.8);u.position.set((i%4)*1.1-.55,0,Math.floor(i/4)*1.1);g.add(u);}
   scene.add(g);g.position.set(k.x,terrainHeight(k.x,k.z),k.z);
   const path=findPath(k.x,k.z,targetKing.x,targetKing.z);
-  armies.push({owner:k.id,target:targetKing,x:k.x,z:k.z,mesh:g,phase:'march',timer:0,count,path,pathIndex:0});
+  armies.push({owner:k.id,target:targetKing,x:k.x,z:k.z,mesh:g,phase:'march',timer:0,pathRetry:2,count,path,pathIndex:0});
   k.soldiers=Math.max(1,k.soldiers-count);
 }
 function createWorld(n){
@@ -301,7 +301,7 @@ function moveArmies(moveDt){
     if(!t.alive||!owner?.alive){scene.remove(a.mesh);armies.splice(armies.indexOf(a),1);continue;}
     const dx=t.x-a.x,dz=t.z-a.z,d=Math.hypot(dx,dz);
     if(a.phase==='march'&&d>10){
-      if(!a.path.length){a.path=findPath(a.x,a.z,t.x,t.z);a.pathIndex=0;}
+      if(!a.path.length&&a.pathRetry<=0){a.path=findPath(a.x,a.z,t.x,t.z);a.pathIndex=0;a.pathRetry=2;}else if(!a.path.length){a.pathRetry-=moveDt;}
       const waypoint=a.path[Math.min(a.pathIndex,a.path.length-1)]||{x:t.x,z:t.z};
       const wx=waypoint.x-a.x,wz=waypoint.z-a.z,wd=Math.hypot(wx,wz);
       if(wd<1.8&&a.pathIndex<a.path.length-1)a.pathIndex++;
@@ -309,7 +309,7 @@ function moveArmies(moveDt){
       a.mesh.position.set(a.x,terrainHeight(a.x,a.z),a.z);
     }else{
       a.phase='siege';
-      if(++a.timer%10===0){
+      a.timer+=moveDt;if(a.timer>=5){a.timer=0;
         const garrison=Math.max(1,t.soldiers);
         t.hp-=Math.max(1,a.count*.55-t.wallLevel*.22-garrison*.025);
         if(t.hp<=0){
