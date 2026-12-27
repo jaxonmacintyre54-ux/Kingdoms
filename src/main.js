@@ -24,46 +24,53 @@ const shared = {
 };
 const WORLD = 320;
 const terrainHeight = (x,z) =>
-  Math.sin(x*.035)*2.8 + Math.cos(z*.031)*2.2 +
-  Math.sin((x+z)*.021)*3.2 + Math.cos(Math.hypot(x-45,z+30)*.035)*4.2;
+  Math.sin(x*.026)*5.5 + Math.cos(z*.023)*4.2 +
+  Math.sin((x+z)*.018)*5.2 +
+  Math.cos(Math.hypot(x-48,z+28)*.025)*8.5 +
+  Math.sin(Math.hypot(x+82,z-62)*.032)*4.5;
 
 function makeTerrain() {
-  const divisions = 100, geo = new THREE.PlaneGeometry(WORLD, WORLD, divisions, divisions);
+  const divisions=150,geo=new THREE.PlaneGeometry(WORLD,WORLD,divisions,divisions);
   geo.rotateX(-Math.PI/2);
-  const p = geo.attributes.position;
-  for (let i=0;i<p.count;i++) p.setY(i, terrainHeight(p.getX(i), p.getZ(i)) - .25);
-  geo.computeVertexNormals();
-  const terrain = new THREE.Mesh(geo, shared.grass);
-  scene.add(terrain);
-  // A winding river creates a natural barrier and a clear landmark.
-  const points = [];
-  for(let i=0;i<=50;i++){const z=-WORLD/2+i*WORLD/50;points.push(new THREE.Vector3(24+Math.sin(z*.025)*17, terrainHeight(24,z)+.05, z));}
-  const riverPath = new THREE.CatmullRomCurve3(points);
-  const river = new THREE.Mesh(new THREE.TubeGeometry(riverPath, 100, 2.6, 5, false), mat(0x477f9a));
-  scene.add(river);
-  // Timber crossings align with the passable cells used by army pathfinding.
-  for(const z of [-75,75]){
-    const x=24+Math.sin(z*.025)*17,y=terrainHeight(x,z)+.55;
-    const bridge=new THREE.Group();bridge.position.set(x,y,z);
-    for(let i=0;i<7;i++){
-      const plank=new THREE.Mesh(new THREE.BoxGeometry(2.2,.28,5.2),shared.wood);
-      plank.position.x=(i-3)*2.05;bridge.add(plank);
-    }
-    const railMat=mat(0x59432e);
+  const p=geo.attributes.position,colors=[];
+  const low=new THREE.Color(0x456d3c),high=new THREE.Color(0x82905a),ridge=new THREE.Color(0xaaa58a);
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i),z=p.getZ(i),h=terrainHeight(x,z);p.setY(i,h-.35);
+    const c=h>11?high.clone().lerp(ridge,Math.min(.7,(h-11)/12)):low.clone().lerp(high,Math.max(0,h+2)/15);
+    colors.push(c.r,c.g,c.b);
+  }
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.computeVertexNormals();
+  scene.add(new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1})));
+
+  // Broad water ribbon and sandy banks make the river unmistakable from the camera.
+  const pts=[];for(let i=0;i<=100;i++){const z=-WORLD/2+i*WORLD/100;pts.push(new THREE.Vector3(24+Math.sin(z*.025)*17,0,z));}
+  const curve=new THREE.CatmullRomCurve3(pts),waterVerts=[],waterIdx=[],bankVerts=[],bankIdx=[],segments=240;
+  for(let i=0;i<=segments;i++){
+    const t=i/segments,pt=curve.getPointAt(t),tan=curve.getTangentAt(t),len=Math.hypot(tan.x,tan.z)||1;
+    const nx=-tan.z/len,nz=tan.x/len,y=terrainHeight(pt.x,pt.z)+.48;
     for(const side of [-1,1]){
-      const rail=new THREE.Mesh(new THREE.BoxGeometry(14,.25,.22),railMat);
-      rail.position.set(0,1.05,side*2.35);bridge.add(rail);
+      waterVerts.push(pt.x+nx*side*4.8,y,pt.z+nz*side*4.8);
+      bankVerts.push(pt.x+nx*side*6.2,y-.16,pt.z+nz*side*6.2);
     }
+    if(i<segments){const a=i*2,b=a+1,c=a+2,d=a+3;waterIdx.push(a,c,b,b,c,d);bankIdx.push(a,c,b,b,c,d);}
+  }
+  const wg=new THREE.BufferGeometry();wg.setAttribute('position',new THREE.Float32BufferAttribute(waterVerts,3));wg.setIndex(waterIdx);wg.computeVertexNormals();
+  scene.add(new THREE.Mesh(wg,new THREE.MeshStandardMaterial({color:0x287fa8,roughness:.25,metalness:.08,side:THREE.DoubleSide})));
+  const bg=new THREE.BufferGeometry();bg.setAttribute('position',new THREE.Float32BufferAttribute(bankVerts,3));bg.setIndex(bankIdx);bg.computeVertexNormals();
+  scene.add(new THREE.Mesh(bg,new THREE.MeshStandardMaterial({color:0xb5a06c,side:THREE.DoubleSide,roughness:1})));
+
+  for(const z of [-75,75]){
+    const x=24+Math.sin(z*.025)*17,y=terrainHeight(x,z)+.72,bridge=new THREE.Group();bridge.position.set(x,y,z);
+    for(let i=0;i<7;i++){const plank=new THREE.Mesh(new THREE.BoxGeometry(2.2,.32,5.2),shared.wood);plank.position.x=(i-3)*2.05;bridge.add(plank);}
+    const railMat=mat(0x59432e);
+    for(const side of [-1,1]){const rail=new THREE.Mesh(new THREE.BoxGeometry(14,.25,.22),railMat);rail.position.set(0,1.05,side*2.35);bridge.add(rail);}
     scene.add(bridge);
   }
-  // Small hills and wooded patches add visual terrain cues.
-  for(let i=0;i<65;i++){
-    const x=Math.random()*280-140,z=Math.random()*280-140;
-    if(Math.abs(x-(24+Math.sin(z*.025)*17))<8) continue;
-    const tree=new THREE.Group(); tree.position.set(x,terrainHeight(x,z),z);
+  for(let i=0;i<95;i++){
+    const x=Math.random()*280-140,z=Math.random()*280-140;if(Math.abs(x-(24+Math.sin(z*.025)*17))<11)continue;
+    const tree=new THREE.Group();tree.position.set(x,terrainHeight(x,z),z);
     const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.18,.28,1.5,5),shared.wood);trunk.position.y=.7;tree.add(trunk);
-    const crown=new THREE.Mesh(new THREE.ConeGeometry(1.15,3.1,6),shared.forest);crown.position.y=2.7;tree.add(crown);
-    scene.add(tree);
+    const crown=new THREE.Mesh(new THREE.ConeGeometry(1.25,3.3,6),shared.forest);crown.position.y=2.7;tree.add(crown);scene.add(tree);
   }
 }
 makeTerrain();
@@ -94,15 +101,10 @@ function addResource(type,x,z){
   }
   scene.add(g);nodes.push({type,x,z,stock:100,mesh:g});
 }
-function makeCastle(k){
+function makeSettlementAnchor(k){
+  // Invisible home anchor; the kingdom starts with no visible buildings.
   const g=new THREE.Group();g.position.set(k.x,terrainHeight(k.x,k.z),k.z);scene.add(g);k.group=g;
-  const base=new THREE.Mesh(new THREE.CylinderGeometry(6,6.5,.5,8),mat(0x777966));base.position.y=.2;g.add(base);
-  box(g,9,2.2,1,shared.stone,0,1.2,4);box(g,9,2.2,1,shared.stone,0,1.2,-4);
-  box(g,1,2.2,8,shared.stone,4,1.2,0);box(g,1,2.2,8,shared.stone,-4,1.2,0);
-  box(g,3.2,5,3.2,shared.stone,0,2.7,0);
-  const roof=new THREE.Mesh(new THREE.ConeGeometry(2.8,2,4),shared.roof);roof.position.y=6.2;roof.rotation.y=Math.PI/4;g.add(roof);
   k.wallParts=[];k.buildings=[];k.wallLevel=0;k.towerLevel=0;
-  for(let i=0;i<4;i++){const t=new THREE.Mesh(new THREE.CylinderGeometry(.8,.9,3.8,6),shared.stone);t.position.set(i<2?-4:4,1.9,i%2?-4:4);g.add(t);}
 }
 function buildWall(k){
   if(k.wallLevel>=24)return;
@@ -114,7 +116,12 @@ function buildStructure(k,type){
   const index=k.buildings.length,angle=index*2.4,r=12+(index%3)*2;
   const x=Math.cos(angle)*r,z=Math.sin(angle)*r,y=terrainHeight(k.x+x,k.z+z)-terrainHeight(k.x,k.z);
   const g=new THREE.Group();g.position.set(x,y,z);k.group.add(g);
-  if(type==='farm'){
+  if(type==='hall'){
+    box(g,5,3.2,5,shared.stone,0,1.6,0);
+    const roof=new THREE.Mesh(new THREE.ConeGeometry(4.2,2.5,4),shared.roof);roof.position.y=4.35;roof.rotation.y=Math.PI/4;g.add(roof);
+    box(g,.9,1.8,.15,shared.wood,0,.9,2.58);
+    const pole=new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,2.2,5),shared.wood);pole.position.set(1.7,4.5,0);g.add(pole);
+  }else if(type==='farm'){
     box(g,5,.18,4,mat(0x80613c),0,.2,0);
     for(let i=0;i<4;i++){const row=box(g, .22,.25,3.5,mat(0x9b9a4d),-1.8+i*1.2,.38,0);}
   }else if(type==='house'){
@@ -222,7 +229,7 @@ function createWorld(n){
     const k={id:i,name:names[i%names.length],color:colors[i%colors.length],x:p.x,z:p.z,
       wood:35,food:45,gold:30,soldiers:6,hp:100,wallLevel:0,brain:0,cool:0,alive:true,
       farms:0,houses:0,towers:0};
-    kingdoms.push(k);makeCastle(k);
+    kingdoms.push(k);makeSettlementAnchor(k);
     for(let j=0;j<4;j++)newWorker(k,j);
   }
   updateUI();event('A new map has been settled. Scouts are assessing nearby resources and terrain.');
@@ -238,7 +245,8 @@ function ai(k){
   if(!k.alive||k.cool-->0)return;k.cool=2;
   k.food=Math.max(0,k.food-.11-k.soldiers*.012);
   if(k.food<10){const farm=k.buildings.filter(b=>b.type==='farm').length;if(k.wood>=8&&farm<3){k.wood-=8;buildStructure(k,'farm');k.farms++;event(k.name+' expands its farmland.');}return;}
-  if(k.wood<16||k.gold<10)return;
+  if(k.wood<14||k.gold<8)return;
+  if(k.buildings.length===0){k.wood-=14;k.gold-=8;buildStructure(k,'hall');event(k.name+' begins construction of its first hall.');return;}
   const enemy=chooseEnemy(k),distance=enemy?Math.hypot(enemy.x-k.x,enemy.z-k.z):999;
   const armyBusy=armies.some(a=>a.owner===k.id);
   if(k.wallLevel<16&&k.wood>=12&&(k.hp<100||k.brain>1.2)){k.wood-=12;buildWall(k);return;}
