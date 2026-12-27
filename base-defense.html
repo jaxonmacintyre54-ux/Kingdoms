@@ -52,18 +52,24 @@ function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
 function addLog(s){$('log').textContent=s}
 function ui(){$('resource').textContent=Math.floor(gold);$('gold').textContent='◆ '+Math.floor(gold);$('troopCount').textContent=troops.length;$('enemyCount').textContent=enemies.length;$('waveCount').textContent=wave;$('wave').textContent='WAVE '+wave;$('health').textContent='BASE '+Math.ceil(hp)+'%';$('hpbar').style.width=hp+'%';$('phase').textContent=gameOver?'BASE LOST':running?(paused?'PAUSED':'BATTLE LIVE'):'BUILD PHASE';}
 function placeWallLine(a,b){
- const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);if(len<7){const c=cell(a.x,a.z);return buildWall(c)?1:0;}
- let angle=Math.atan2(dz,dx),step=Math.PI/12;angle=Math.round(angle/step)*step;
- const dir={x:Math.cos(angle),z:Math.sin(angle)},mid={x:(a.x+b.x)/2,z:(a.z+b.z)/2};
- const projection=(p)=>((p.x-mid.x)*dir.x+(p.z-mid.z)*dir.z);
- const halfLen=Math.max(0,Math.abs(projection(b))-Math.abs(projection(a)))||len/2;
- const count=Math.max(2,Math.floor((len+5)/10));let made=0;
- for(let i=0;i<count;i++){let t=count===1?0:i/(count-1)*2-1;let p={x:mid.x+dir.x*halfLen*t,z:mid.z+dir.z*halfLen*t};if(buildWall(cell(p.x,p.z)))made++;}
+ const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);
+ if(len<7)return buildWall(cell(a.x,a.z))?1:0;
+ const step=Math.PI/12,angle=Math.round(Math.atan2(dz,dx)/step)*step;
+ const dir={x:Math.cos(angle),z:Math.sin(angle)};
+ const mid={x:(a.x+b.x)/2,z:(a.z+b.z)/2};
+ const projected=Math.abs(dx*dir.x+dz*dir.z);
+ const count=Math.max(1,Math.round(projected/10)),madeCells=new Set();let made=0;
+ for(let i=0;i<count;i++){
+  const along=(i-(count-1)/2)*10;
+  const p={x:mid.x+dir.x*along,z:mid.z+dir.z*along},c=cell(p.x,p.z),k=key(c.x,c.z);
+  if(madeCells.has(k))continue;madeCells.add(k);
+  if(buildWall(c,angle,p))made++;
+ }
  return made;
 }
-function buildWall(c){
+function buildWall(c,angle=0,exact=null){
  if(c.x<-21||c.x>21||c.z<-21||c.z>21||Math.abs(c.x*10)<24&&Math.abs(c.z*10-155)<23||occupied(c)||gold<15)return false;
- const p=world(c),g=new THREE.Group();const block=new THREE.Mesh(new THREE.BoxGeometry(10,8,3.8),wallMat);block.position.y=4;g.add(block);const cap=new THREE.Mesh(new THREE.BoxGeometry(10.4,.8,4.2),mat(0xbcc5b9));cap.position.y=8.4;g.add(cap);g.position.set(p.x,0,p.z);scene.add(g);walls.push({mesh:g,cells:[c],x:p.x,z:p.z,hp:180,max:180});gold-=15;return true;
+ const p=exact||world(c),g=new THREE.Group();const block=new THREE.Mesh(new THREE.BoxGeometry(10,8,3.8),wallMat);block.position.y=4;g.add(block);const cap=new THREE.Mesh(new THREE.BoxGeometry(10.4,.8,4.2),mat(0xbcc5b9));cap.position.y=8.4;g.add(cap);g.position.set(p.x,0,p.z);g.rotation.y=-angle;scene.add(g);walls.push({mesh:g,cells:[c],x:p.x,z:p.z,hp:180,max:180});gold-=15;return true;
 }
 function spawnTroop(type,x,z){
  const cost={rifle:55,sniper:95,heavy:130}[type];if(gold<cost||x<-210||x>210||z<-210||z>210||occupied(cell(x,z))||Math.abs(x)<23&&Math.abs(z-155)<25||troops.some(t=>Math.hypot(t.x-x,t.z-z)<5))return false;
@@ -117,7 +123,7 @@ function launchWave(){
 }
 function nearestTroop(e){return troops.filter(t=>Math.hypot(t.x-e.x,t.z-e.z)<e.range+4).sort((a,b)=>Math.hypot(a.x-e.x,a.z-e.z)-Math.hypot(b.x-e.x,b.z-e.z))[0];}
 function shoot(a,b,enemy=false){const from=new THREE.Vector3(a.x,3,a.z),to=new THREE.Vector3(b.x,3,b.z),d=new THREE.Vector3().subVectors(to,from);const mesh=new THREE.Mesh(new THREE.SphereGeometry(.85,5,5),mat(enemy?0xff8065:0x9cf3cf));mesh.position.copy(from);scene.add(mesh);projectiles.push({mesh,from,to,life:.25,target:b,damage:a.damage,enemy});}
-function hitTarget(e,t,dt){if(e.cool>0)return;e.cool=e.type==='brute'?1.1:.85;shoot(e,t,true);t.hp-=e.damage;if(t.hp<=0){scene.remove(t.mesh);troops.splice(troops.indexOf(t),1);}}
+function hitTarget(e,t,dt){if(e.cool>0)return;e.cool=e.type==='brute'?1.1:.85;shoot(e,t,true);}
 function update(dt){
  elapsed+=dt;for(const t of [...troops]){t.cool-=dt;const target=enemies.filter(e=>Math.hypot(e.x-t.x,e.z-t.z)<t.range).sort((a,b)=>Math.hypot(a.x-t.x,a.z-t.z)-Math.hypot(b.x-t.x,b.z-t.z))[0];if(target&&t.cool<=0){t.cool=t.rate;shoot(t,target,false);}}
  for(const e of [...enemies]){e.cool-=dt;const target=nearestTroop(e);if(target){hitTarget(e,target,dt);continue;}
