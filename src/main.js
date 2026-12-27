@@ -382,42 +382,110 @@ function event(message){
 // Utility-scored decisions replace random choices: urgent shortages take priority,
 // then the AI invests in defence, population and a force sized for its target.
 function ai(k){
-  if(!k.alive||k.cool-->0)return;k.cool=2;
+  if(!k.alive||k.cool-->0)return;
+  k.cool=2;
   k.policy??={terrain:.45,pressure:.35,spacing:.2};
-  k.lastHp??=k.hp;k.learningSamples??=0;
-  if(k.hp<k.lastHp-.1)k.policy.pressure=Math.min(.7,k.policy.pressure+.025);
-  else if(k.hp>=k.lastHp&&k.wallLevel>0)k.policy.terrain=Math.min(.7,k.policy.terrain+.006);
-  if(k.food<22)k.policy.spacing=Math.max(.08,k.policy.spacing-.012);
-  const total=k.policy.terrain+k.policy.pressure+k.policy.spacing;
-  k.policy.terrain/=total;k.policy.pressure/=total;k.policy.spacing/=total;
-  k.lastHp=k.hp;k.learningSamples++;
-  k.landRadius=Math.min(520,k.landRadius+.7);updateClaim(k);
+  k.learned??={aggression:.5,defense:.5,expansion:.5,economy:.5};
+  k.strategyMemory??={wins:0,losses:0,defended:0,raids:0};
+  k.brain=(k.brain||0)+.04;
+  const personality=k.personality||PERSONALITIES[4];
+  const enemy=chooseEnemy(k),distance=enemy?Math.hypot(enemy.x-k.x,enemy.z-k.z):Infinity;
+  const incoming=armies.some(a=>a.owner!==k.id&&a.target===k&&a.phase!=='retreat');
+  const nearbyThreat=enemy&&distance<Math.max(360,k.landRadius*.8);
+  const threatened=!!(incoming||nearbyThreat||k.hp<88);
+  const armyBusy=armies.some(a=>a.owner===k.id);
+  const farmCount=k.buildings.filter(b=>b.type==='farm').length;
+  const houseCount=k.buildings.filter(b=>b.type==='house').length;
+  const wallLimit=threatened?18:Math.min(6,Math.round(3+personality.wall*2));
+  const hasHall=k.buildings.some(b=>b.type==='hall');
+
+  // Strategy learning: successful raids reward measured aggression; failed raids
+  // teach the kingdom to invest in troops and defence before trying again.
+  const winRate=(k.strategyMemory.wins+1)/(k.strategyMemory.wins+k.strategyMemory.losses+2);
+  if(k.strategyMemory.losses>k.strategyMemory.wins){
+    k.learned.aggression=Math.max(.18,k.learned.aggression-.001);
+    k.learned.defense=Math.min(1,k.learned.defense+.0015);
+    k.learned.economy=Math.min(1,k.learned.economy+.0008);
+  }else if(k.strategyMemory.wins>0){
+    k.learned.aggression=Math.min(1,k.learned.aggression+.0005);
+  }
+  if(k.hp<k.lastHp-.1){
+    k.policy.pressure=Math.min(.7,k.policy.pressure+.025);
+    k.learned.defense=Math.min(1,k.learned.defense+.006);
+  }else if(k.hp>=k.lastHp&&k.wallLevel>0){
+    k.policy.terrain=Math.min(.7,k.policy.terrain+.002);
+  }
+  k.lastHp=k.hp;
+  k.learningSamples=(k.learningSamples||0)+1;
+
+  // Economy and land growth come before expensive fortifications.
+  k.landRadius=Math.min(520,k.landRadius+.7*(.7+k.learned.expansion*.6)*personality.claim);
+  updateClaim(k);
   k.food=Math.max(0,k.food-.11-k.soldiers*.012);
   if(k.granaries)k.food=Math.min(180,k.food+k.granaries*.025);
   if(k.markets)k.gold=Math.min(160,k.gold+k.markets*.035);
-  if(k.food<10){const farm=k.buildings.filter(b=>b.type==='farm').length;if(k.wood>=8&&farm<3){k.wood-=8;buildStructure(k,'farm');k.farms++;event(k.name+' expands its farmland.');}k.brain+=.04;return;}
-  if(k.wood<14||k.gold<8){k.brain+=.04;return;}
-  if(k.buildings.length===0){k.wood-=14;k.gold-=8;buildStructure(k,'hall');event(k.name+' begins construction of its first hall.');k.brain+=.04;return;}
-  const enemy=chooseEnemy(k),distance=enemy?Math.hypot(enemy.x-k.x,enemy.z-k.z):999;
-  const personality=k.personality||PERSONALITIES[4];
-  const incoming=armies.some(a=>a.owner!==k.id&&a.target===k&&a.phase!=='retreat');
-  const threatened= incoming || (enemy&&distance<Math.max(420,k.landRadius*.9));
-  const armyBusy=armies.some(a=>a.owner===k.id);
-  const farmCount=k.buildings.filter(b=>b.type==='farm').length;
-  const wallUrgency=threatened||k.hp<100||k.brain>1.2;
-  if(k.wallLevel<32&&k.wood>=12&&wallUrgency&&Math.random()<Math.min(1,.72*personality.wall+k.learned.defense*.25)){k.wood-=12;buildWall(k);k.brain+=.04;return;}
-  if(farmCount<2&&k.wood>=8){k.wood-=8;buildStructure(k,'farm');k.farms++;k.brain+=.04;return;}
-  if(k.buildings.filter(b=>b.type==='house').length<2&&k.wood>=10&&k.gold>=4){k.wood-=10;k.gold-=4;buildStructure(k,'house');k.houses++;k.brain+=.04;return;}
-  if(k.towers<(threatened?4:2)&&k.wood>=14&&k.gold>=8&&Math.random()<personality.defense){k.wood-=14;k.gold-=8;buildStructure(k,'tower');k.towers++;k.brain+=.04;return;}
-  if(k.barracks<1&&k.wood>=18&&k.stone>=5){k.wood-=18;k.stone-=5;buildStructure(k,'barracks');k.barracks++;k.brain+=.04;return;}
-  if(k.granaries<2&&k.wood>=12&&k.stone>=4){k.wood-=12;k.stone-=4;buildStructure(k,'granary');k.granaries++;k.brain+=.04;return;}
-  if(k.blacksmiths<1&&k.wood>=14&&k.iron>=8){k.wood-=14;k.iron-=8;buildStructure(k,'blacksmith');k.blacksmiths++;k.brain+=.04;return;}
-  if(k.markets<1&&k.wood>=16&&k.gold>=6){k.wood-=16;k.gold-=6;buildStructure(k,'market');k.markets++;k.brain+=.04;return;}
-  if(k.gold>=9&&k.food>=8&&k.soldiers<(k.barracks?34:22)&&(threatened||k.soldiers<12||Math.random()<personality.army*.45)){k.gold-=9;k.food-=8;k.soldiers+=2;k.brain+=.04;return;}
-  if(enemy&&!armyBusy&&k.soldiers>=8&&k.food>=14&&distance<2300&&k.brain>1.4&&Math.random()<Math.min(.95,personality.army*(.35+k.learned.aggression*.45))){
-    k.food-=12;spawnArmy(k,enemy);k.strategyMemory.raids++;event(k.name+' ('+personality.name+') sends an expedition toward '+enemy.name+'.');
+  if(k.food<24){
+    if(k.wood>=8&&farmCount<4){k.wood-=8;buildStructure(k,'farm');k.farms++;event(k.name+' prioritizes food and builds a farm.');return;}
+    k.brain+=.04;return;
   }
-  k.brain+=.04;
+  if(!hasHall){
+    if(k.wood>=14&&k.gold>=8){k.wood-=14;k.gold-=8;buildStructure(k,'hall');event(k.name+' begins construction of its first hall.');}
+    return;
+  }
+  if(k.wood<12||k.gold<5){return;}
+
+  // Each personality follows a different economic/military balance.
+  if(farmCount<(personality.economy>1.3?3:2)&&k.wood>=9&&k.food<95){
+    k.wood-=9;buildStructure(k,'farm');k.farms++;event(k.name+' expands its farms.');return;
+  }
+  if(houseCount<(personality.economy>1.3?4:2)&&k.wood>=10&&k.gold>=4){
+    k.wood-=10;k.gold-=4;buildStructure(k,'house');k.houses++;return;
+  }
+  if(k.barracks<1&&k.wood>=18&&k.stone>=5&&k.food>=35){
+    k.wood-=18;k.stone-=5;buildStructure(k,'barracks');k.barracks++;event(k.name+' trains for war with a new barracks.');return;
+  }
+  if(k.granaries<1&&k.wood>=12&&k.stone>=4&&k.food<115){
+    k.wood-=12;k.stone-=4;buildStructure(k,'granary');k.granaries++;return;
+  }
+  if(k.blacksmiths<1&&k.wood>=14&&k.iron>=8&&k.barracks){
+    k.wood-=14;k.iron-=8;buildStructure(k,'blacksmith');k.blacksmiths++;return;
+  }
+  if(k.markets<1&&k.wood>=16&&k.gold>=12&&personality.economy>=1){
+    k.wood-=16;k.gold-=6;buildStructure(k,'market');k.markets++;return;
+  }
+
+  // Fortifications are deliberately limited unless an enemy is nearby.
+  const shouldFortify=threatened||k.hp<75||personality.name==='Guardian'&&k.wallLevel<6;
+  if(shouldFortify&&k.wallLevel<wallLimit&&k.wood>=12){
+    const chance=Math.min(.9,.35*personality.wall+.25*k.learned.defense);
+    if(Math.random()<chance){k.wood-=12;buildWall(k);return;}
+  }
+  const towerLimit=threatened?4:(personality.name==='Guardian'?3:1);
+  if(k.towers<towerLimit&&k.wood>=14&&k.gold>=8&&(threatened||k.barracks>0)){
+    k.wood-=14;k.gold-=8;buildStructure(k,'tower');k.towers++;return;
+  }
+
+  // Build a military before launching an expedition; do not send tiny raiding parties.
+  const desiredTroops=k.barracks?Math.round(20+personality.army*10):12;
+  if(k.soldiers<desiredTroops&&k.gold>=9&&k.food>=12){
+    k.gold-=9;k.food-=8;k.soldiers+=2;return;
+  }
+  const aggression=personality.army*(.25+k.learned.aggression*.65)*(winRate>.6?1.12:.82);
+  if(enemy&&!armyBusy&&k.barracks>0&&k.soldiers>=16&&k.food>=25&&distance<2500&&Math.random()<Math.min(.82,aggression*.22)){
+    k.food-=12;
+    spawnArmy(k,enemy);
+    k.strategyMemory.raids++;
+    k.lastRaidTick=tick;
+    event(k.name+' ('+personality.name+') launches a prepared expedition against '+enemy.name+'.');
+    return;
+  }
+
+  // When safe and economically stable, invest in expansion instead of endlessly
+  // completing a wall ring. Opportunists change priorities based on what worked.
+  if(!threatened&&k.landRadius<420&&k.learned.expansion>.35){
+    k.landRadius=Math.min(520,k.landRadius+1.8*personality.claim);
+    updateClaim(k);
+  }
 }
 function moveWorkers(moveDt){
   for(const w of workers){
