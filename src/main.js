@@ -159,13 +159,21 @@ function buildWall(k){
   }
   if(!best)return;
   slots.add(best.slot);k.wallLevel++;
-  const ground=terrainHeight(k.x+best.lx,k.z+best.lz)-center;
+  // Build a continuous overlapping section along the perimeter tangent.
+  // The extra length bridges the chord gap between neighboring wall slots.
+  const tangentX=-Math.sin(best.a),tangentZ=Math.cos(best.a);
+  const halfLength=2.75;
+  const x1=k.x+best.lx-tangentX*halfLength,z1=k.z+best.lz-tangentZ*halfLength;
+  const x2=k.x+best.lx+tangentX*halfLength,z2=k.z+best.lz+tangentZ*halfLength;
+  const y1=terrainHeight(x1,z1),y2=terrainHeight(x2,z2);
+  const ground=(y1+y2)*.5-center;
+  const slope=Math.atan2(y2-y1,halfLength*2);
   const wallMat=shared.wallStone||(shared.wallStone=mat(0xc2c0b3));
-  // The long axis follows the circle tangent; adjacent segments overlap slightly
-  // so their ends meet even on the curved perimeter.
-  const seg=box(k.group,4.05,3.25,1.45,wallMat,best.lx,ground+1.625,best.lz);
-  seg.rotation.y=-best.a-Math.PI/2;
-  box(k.group,.72,.65,1.62,shared.stone,best.lx,ground+3.55,best.lz).rotation.y=best.a-Math.PI/2;
+  const wallAngle=-best.a-Math.PI/2;
+  const seg=box(k.group,5.5,3.45,1.65,wallMat,best.lx,ground+1.725,best.lz);
+  seg.rotation.set(0,wallAngle,slope);
+  const cap=box(k.group,1.0,.55,1.82,shared.stone,best.lx,ground+3.72,best.lz);
+  cap.rotation.y=wallAngle;
   k.wallParts.push(seg);
 }
 function buildStructure(k,type){
