@@ -587,6 +587,7 @@ function ai(k){
   }
   const aggression=personality.army*(.25+k.learned.aggression*.65)*(winRate>.6?1.12:.82);
   if(enemy&&!armyBusy&&k.barracks>0&&k.soldiers>=16&&k.food>=25&&distance<2500&&Math.random()<Math.min(.82,aggression*.22)*(0.45+policy[5])){
+    markBrainAction(k,5);
     k.food-=12;
     spawnArmy(k,enemy);
     k.strategyMemory.raids++;
