@@ -94,6 +94,13 @@ function makeTerrain() {
 const colors=['#e45e57','#61a8e2','#e0b34f','#78c779','#b28ce0','#df83aa','#5ec5ba','#d28a55','#8fa8e3','#b6c65c','#dc8068','#72b8b1','#c29a60','#91c987','#ce86c9','#a3b6d3'];
 const names=['Ashen','Bluehaven','Goldcrest','Greenwatch','Moonfall','Roseguard','Tideholm','Ironvale','Stormkeep','Mosswood','Emberfall','Mistmoor','Highridge','Oakheart','Duskfort','Frostwall'];
 const kingdoms=[],workers=[],armies=[],nodes=[];
+const PERSONALITIES=[
+  {name:'Builder',style:'expansionist',wall:1.12,army:.78,economy:1.35,defense:1.05,claim:1.3},
+  {name:'Guardian',style:'defensive',wall:1.45,army:.72,economy:1.05,defense:1.5,claim:.9},
+  {name:'Conqueror',style:'aggressive',wall:.82,army:1.45,economy:.95,defense:.9,claim:1.15},
+  {name:'Trader',style:'economic',wall:.9,army:.8,economy:1.5,defense:1.0,claim:1.0},
+  {name:'Opportunist',style:'adaptive',wall:1.0,army:1.12,economy:1.08,defense:1.12,claim:1.15}
+];
 let paused=false,tick=0,speed=1,last=0,acc=0,camYaw=.7,camPitch=.8,camDist=520,target=new THREE.Vector3(),drag=null;
 
 function box(parent,w,h,d,material,x,y,z){
@@ -355,7 +362,7 @@ function createWorld(n){
     while(tries<250&&(spots.some(q=>Math.hypot(q.x-p.x,q.z-p.z)<260)||nearRiver(p)));
     spots.push(p);
     const k={id:i,name:names[i%names.length],color:colors[i%colors.length],x:p.x,z:p.z,
-      alive:true,wood:45,food:55,gold:35,iron:0,bronze:0,stone:0,soldiers:6,hp:100,wallLevel:0,wallSlots:new Set(),borderOffsets:new Float32Array(72),borderDirty:true,policy:{terrain:.45,pressure:.35,spacing:.2},brain:0,cool:0,
+      alive:true,personality:PERSONALITIES[i%PERSONALITIES.length],strategyMemory:{wins:0,losses:0,defended:0,raids:0},learned:{aggression:.5,defense:.5,expansion:.5},wood:65,food:70,gold:45,iron:0,bronze:0,stone:0,soldiers:9,hp:100,wallLevel:0,wallSlots:new Set(),borderOffsets:new Float32Array(72),borderDirty:true,policy:{terrain:.45,pressure:.35,spacing:.2},brain:0,cool:0,
       farms:0,houses:0,towers:0,barracks:0,granaries:0,blacksmiths:0,markets:0};
     kingdoms.push(k);makeSettlementAnchor(k);
     for(let j=0;j<4;j++)newWorker(k,j);
@@ -392,20 +399,23 @@ function ai(k){
   if(k.wood<14||k.gold<8){k.brain+=.04;return;}
   if(k.buildings.length===0){k.wood-=14;k.gold-=8;buildStructure(k,'hall');event(k.name+' begins construction of its first hall.');k.brain+=.04;return;}
   const enemy=chooseEnemy(k),distance=enemy?Math.hypot(enemy.x-k.x,enemy.z-k.z):999;
+  const personality=k.personality||PERSONALITIES[4];
+  const incoming=armies.some(a=>a.owner!==k.id&&a.target===k&&a.phase!=='retreat');
+  const threatened= incoming || (enemy&&distance<Math.max(420,k.landRadius*.9));
   const armyBusy=armies.some(a=>a.owner===k.id);
   const farmCount=k.buildings.filter(b=>b.type==='farm').length;
-  const wallUrgency=k.hp<100||k.brain>1.2||(enemy&&distance<900);
-  if(k.wallLevel<32&&k.wood>=12&&wallUrgency){k.wood-=12;buildWall(k);k.brain+=.04;return;}
+  const wallUrgency=threatened||k.hp<100||k.brain>1.2;
+  if(k.wallLevel<32&&k.wood>=12&&wallUrgency&&Math.random()<Math.min(1,.72*personality.wall+k.learned.defense*.25)){k.wood-=12;buildWall(k);k.brain+=.04;return;}
   if(farmCount<2&&k.wood>=8){k.wood-=8;buildStructure(k,'farm');k.farms++;k.brain+=.04;return;}
   if(k.buildings.filter(b=>b.type==='house').length<2&&k.wood>=10&&k.gold>=4){k.wood-=10;k.gold-=4;buildStructure(k,'house');k.houses++;k.brain+=.04;return;}
-  if(k.towers<2&&k.wood>=14&&k.gold>=8){k.wood-=14;k.gold-=8;buildStructure(k,'tower');k.towers++;k.brain+=.04;return;}
+  if(k.towers<(threatened?4:2)&&k.wood>=14&&k.gold>=8&&Math.random()<personality.defense){k.wood-=14;k.gold-=8;buildStructure(k,'tower');k.towers++;k.brain+=.04;return;}
   if(k.barracks<1&&k.wood>=18&&k.stone>=5){k.wood-=18;k.stone-=5;buildStructure(k,'barracks');k.barracks++;k.brain+=.04;return;}
   if(k.granaries<2&&k.wood>=12&&k.stone>=4){k.wood-=12;k.stone-=4;buildStructure(k,'granary');k.granaries++;k.brain+=.04;return;}
   if(k.blacksmiths<1&&k.wood>=14&&k.iron>=8){k.wood-=14;k.iron-=8;buildStructure(k,'blacksmith');k.blacksmiths++;k.brain+=.04;return;}
   if(k.markets<1&&k.wood>=16&&k.gold>=6){k.wood-=16;k.gold-=6;buildStructure(k,'market');k.markets++;k.brain+=.04;return;}
-  if(k.gold>=9&&k.food>=8&&k.soldiers<(k.barracks?30:18)){k.gold-=9;k.food-=8;k.soldiers+=2;k.brain+=.04;return;}
-  if(enemy&&!armyBusy&&k.soldiers>=7&&k.food>=14&&distance<2100&&k.brain>2){
-    k.food-=12;spawnArmy(k,enemy);event(k.name+' dispatches troops toward '+enemy.name+'.');
+  if(k.gold>=9&&k.food>=8&&k.soldiers<(k.barracks?34:22)&&(threatened||k.soldiers<12||Math.random()<personality.army*.45)){k.gold-=9;k.food-=8;k.soldiers+=2;k.brain+=.04;return;}
+  if(enemy&&!armyBusy&&k.soldiers>=8&&k.food>=14&&distance<2300&&k.brain>1.4&&Math.random()<Math.min(.95,personality.army*(.35+k.learned.aggression*.45))){
+    k.food-=12;spawnArmy(k,enemy);k.strategyMemory.raids++;event(k.name+' ('+personality.name+') sends an expedition toward '+enemy.name+'.');
   }
   k.brain+=.04;
 }
@@ -429,6 +439,18 @@ function moveArmies(moveDt){
     if(!t.alive||!owner?.alive){scene.remove(a.mesh);armies.splice(armies.indexOf(a),1);continue;}
     const dx=t.x-a.x,dz=t.z-a.z,d=Math.hypot(dx,dz);
     if(a.phase==='march'&&d>10){
+      // Armies contest the frontier as they enter a rival's claimed land.
+      const territoryDistance=Math.hypot(a.x-t.x,a.z-t.z);
+      if(territoryDistance<t.landRadius*.82){
+        const angle=Math.atan2(a.z-t.z,a.x-t.x),sector=((Math.round(angle/(Math.PI*2)*72)%72)+72)%72;
+        const defenderPower=t.soldiers+t.wallLevel*1.4+t.towers*3;
+        const attackerPower=a.count+(owner.blacksmiths?3:0);
+        if(attackerPower>defenderPower*.42){
+          t.borderOffsets[sector]=Math.max(-48,(t.borderOffsets[sector]||0)-Math.min(2.8,(attackerPower-defenderPower*.25)*.035));
+          t.borderDirty=true;updateClaim(t);
+          owner.strategyMemory.raids++;owner.learned.aggression=Math.min(1,owner.learned.aggression+.0005);
+        }
+      }
       if(!a.path.length&&a.pathRetry<=0){a.path=findPath(a.x,a.z,t.x,t.z);a.pathIndex=0;a.pathRetry=2;}else if(!a.path.length){a.pathRetry-=moveDt;}
       const waypoint=a.path[Math.min(a.pathIndex,a.path.length-1)]||{x:t.x,z:t.z};
       const wx=waypoint.x-a.x,wz=waypoint.z-a.z,wd=Math.hypot(wx,wz);
@@ -439,9 +461,20 @@ function moveArmies(moveDt){
       a.phase='siege';
       a.timer+=moveDt;if(a.timer>=5){a.timer=0;
         const garrison=Math.max(1,t.soldiers);
-        t.hp-=Math.max(1,a.count*(owner.blacksmiths? .72:.55)-t.wallLevel*.22-garrison*.025);
+        const defenseBonus=(t.wallLevel*.32+t.towers*1.2+(t.personality?.defense||1)*2);
+        const attackPower=a.count*(owner.blacksmiths?.72:.55);
+        const defensePower=garrison*.025+defenseBonus;
+        if(attackPower<=defensePower){
+          a.count-=Math.max(1,Math.ceil((defensePower-attackPower)*.22));
+          t.strategyMemory.defended++;t.learned.defense=Math.min(1,t.learned.defense+.004);
+          owner.strategyMemory.losses++;owner.learned.aggression=Math.max(.12,owner.learned.aggression-.006);
+          if(a.count<=0){scene.remove(a.mesh);armies.splice(armies.indexOf(a),1);event(t.name+' repels an invading force.');continue;}
+        }else{
+          t.hp-=Math.max(.5,attackPower-defensePower);
+          t.strategyMemory.losses++;owner.strategyMemory.wins++;owner.learned.aggression=Math.min(1,owner.learned.aggression+.002);
+        }
         if(t.hp<=0){
-          t.alive=false;owner.gold+=30;owner.soldiers+=Math.ceil(a.count/2);
+          t.alive=false;owner.gold+=30;owner.soldiers+=Math.ceil(a.count/2);owner.strategyMemory.wins++;owner.learned.expansion=Math.min(1,owner.learned.expansion+.08);
           owner.landRadius=Math.min(700,owner.landRadius+t.landRadius*.55);updateClaim(owner,true);t.claimMesh.material.color.set(owner.color);t.claimRing.material.color.set(owner.color);t.claimMesh.material.opacity=.16;
           event(t.name+' has been conquered by '+owner.name+'.');
           scene.remove(t.group);scene.remove(a.mesh);armies.splice(armies.indexOf(a),1);
