@@ -112,7 +112,7 @@ function person(color,isWorker=false){
   if(!isWorker){const helm=new THREE.Mesh(new THREE.ConeGeometry(.27,.38,5),mat(0x999f9b));helm.position.y=1.95;g.add(helm);}
   return g;
 }
-const resourceMaterials={food:mat(0x7fae4e),gold:mat(0xc4a64b),iron:mat(0x68747b),bronze:mat(0xb87542),stone:mat(0x999a98),animal:resourceMaterials.animal};
+const resourceMaterials={food:mat(0x7fae4e),gold:mat(0xc4a64b),iron:mat(0x68747b),bronze:mat(0xb87542),stone:mat(0x999a98),animals:mat(0xd8d0b8)};
 function addResource(type,x,z){
   const g=new THREE.Group();g.position.set(x,terrainHeight(x,z),z);
   if(type==='wood'){for(let i=0;i<3;i++){const t=new THREE.Mesh(new THREE.ConeGeometry(4,11,6),shared.forest);t.position.set((i-1)*3,5.5,0);g.add(t);}}
@@ -129,23 +129,51 @@ function makeSettlementAnchor(k){
   k.wallParts=[];k.buildings=[];k.wallLevel=0;k.towerLevel=0;
 }
 function buildWall(k){
-  if(k.wallLevel>=24)return;
-  const i=k.wallLevel++,a=i/24*Math.PI*2;
-  const seg=box(k.group,2.25,1.7,.9,shared.stone,Math.cos(a)*9,.85,Math.sin(a)*9);
-  seg.rotation.y=-a;k.wallParts.push(seg);
+  if(k.wallLevel>=32)return;
+  const i=k.wallLevel++,a=i/32*Math.PI*2,r=19;
+  const lx=Math.cos(a)*r,lz=Math.sin(a)*r;
+  const ground=terrainHeight(k.x+lx,k.z+lz)-terrainHeight(k.x,k.z);
+  const wallMat=shared.wallStone||(shared.wallStone=mat(0xc2c0b3));
+  const seg=box(k.group,3.9,3.25,1.45,wallMat,lx,ground+1.625,lz);
+  seg.rotation.y=-a;
+  // Raised capstones make the defensive ring readable from the camera.
+  box(k.group,.72,.65,1.62,shared.stone,lx,ground+3.55,lz);
+  k.wallParts.push(seg);
 }
 function buildStructure(k,type){
   const index=k.buildings.length,angle=index*2.4,r=12+(index%3)*2;
-  const x=Math.cos(angle)*r,z=Math.sin(angle)*r,y=terrainHeight(k.x+x,k.z+z)-terrainHeight(k.x,k.z);
-  const g=new THREE.Group();g.position.set(x,y,z);k.group.add(g);
+  const x=Math.cos(angle)*r,z=Math.sin(angle)*r;
+  const anchorHeight=terrainHeight(k.x,k.z);
+  const footprint=type==='hall'?3:type==='house'?2.2:2.7;
+  const baseHeight=Math.max(
+    terrainHeight(k.x+x-footprint,k.z+z-footprint),
+    terrainHeight(k.x+x+footprint,k.z+z-footprint),
+    terrainHeight(k.x+x-footprint,k.z+z+footprint),
+    terrainHeight(k.x+x+footprint,k.z+z+footprint)
+  );
+  const g=new THREE.Group();g.position.set(x,baseHeight-anchorHeight+.18,z);k.group.add(g);
+  // A solid plinth lifts buildings clear of uneven ground instead of letting walls sink into hills.
+  if(type!=='farm')box(g,footprint*2+.8,.36,footprint*2+.8,shared.stone,0,.02,0);
   if(type==='hall'){
     box(g,5,3.2,5,shared.stone,0,1.6,0);
     const roof=new THREE.Mesh(new THREE.ConeGeometry(4.2,2.5,4),shared.roof);roof.position.y=4.35;roof.rotation.y=Math.PI/4;g.add(roof);
     box(g,.9,1.8,.15,shared.wood,0,.9,2.58);
     const pole=new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,2.2,5),shared.wood);pole.position.set(1.7,4.5,0);g.add(pole);
   }else if(type==='farm'){
-    box(g,5,.18,4,mat(0x80613c),0,.2,0);
-    for(let i=0;i<4;i++){const row=box(g, .22,.25,3.5,mat(0x9b9a4d),-1.8+i*1.2,.38,0);}
+    const soil=mat(0x80613c),crop=mat(0x9b9a4d);
+    const patch=new THREE.PlaneGeometry(5,4,10,8);patch.rotateX(-Math.PI/2);
+    const pp=patch.attributes.position;
+    for(let v=0;v<pp.count;v++){
+      const lx=pp.getX(v),lz=pp.getZ(v);
+      pp.setY(v,terrainHeight(k.x+x+lx,k.z+z+lz)-baseHeight+.22);
+    }
+    patch.computeVertexNormals();g.add(new THREE.Mesh(patch,soil));
+    for(let i=0;i<4;i++){
+      const rx=-1.8+i*1.2,rz=0;
+      const rowY=terrainHeight(k.x+x+rx,k.z+z+rz)-baseHeight+.42;
+      const row=box(g,.22,.25,3.5,crop,rx,rowY,rz);
+      row.rotation.z=-(terrainHeight(k.x+x+rx+.5,k.z+z)-terrainHeight(k.x+x+rx-.5,k.z+z))*.08;
+    }
   }else if(type==='house'){
     box(g,3,2.2,3,mat(0xb69b70),0,1.1,0);
     const roof=new THREE.Mesh(new THREE.ConeGeometry(2.5,1.7,4),shared.roof);roof.position.y=3;roof.rotation.y=Math.PI/4;g.add(roof);
@@ -280,7 +308,7 @@ function ai(k){
   if(k.buildings.length===0){k.wood-=14;k.gold-=8;buildStructure(k,'hall');event(k.name+' begins construction of its first hall.');return;}
   const enemy=chooseEnemy(k),distance=enemy?Math.hypot(enemy.x-k.x,enemy.z-k.z):999;
   const armyBusy=armies.some(a=>a.owner===k.id);
-  if(k.wallLevel<16&&k.wood>=12&&(k.hp<100||k.brain>1.2)){k.wood-=12;buildWall(k);return;}
+  if(k.wallLevel<32&&k.wood>=12&&(k.hp<100||k.brain>1.2)){k.wood-=12;buildWall(k);return;}
   if(k.buildings.filter(b=>b.type==='farm').length<2&&k.wood>=8){k.wood-=8;buildStructure(k,'farm');k.farms++;return;}
   if(k.buildings.filter(b=>b.type==='house').length<2&&k.wood>=10&&k.gold>=4){k.wood-=10;k.gold-=4;buildStructure(k,'house');k.houses++;return;}
   if(k.towers<2&&k.wood>=14&&k.gold>=8){k.wood-=14;k.gold-=8;buildStructure(k,'tower');k.towers++;return;}
@@ -299,7 +327,7 @@ function moveWorkers(moveDt){
     if(!w.node)continue;
     const home=w.state==='home',tx=home?k.x:w.node.x,tz=home?k.z:w.node.z;
     const dx=tx-w.mesh.position.x,dz=tz-w.mesh.position.z,d=Math.hypot(dx,dz);
-    if(d>2){const step=Math.min(9*moveDt,d),nx=w.mesh.position.x+dx/d*step,nz=w.mesh.position.z+dz/d*step;w.mesh.position.x=nx;w.mesh.position.z=nz;w.mesh.position.y=terrainHeight(nx,nz);w.mesh.rotation.y=Math.atan2(dx,dz);}
+    if(d>2){const step=Math.min(8*moveDt,d),nx=w.mesh.position.x+dx/d*step,nz=w.mesh.position.z+dz/d*step;w.mesh.position.x=nx;w.mesh.position.z=nz;w.mesh.position.y=terrainHeight(nx,nz);w.mesh.rotation.y=Math.atan2(dx,dz);}
     else if(w.state==='out'){w.state='gather';w.timer=0;}
     else if(w.state==='gather'){
       if((w.timer+=moveDt)>.8){const amount=Math.min(7,w.node.stock);w.node.stock-=amount;const key=w.kind==='animals'?'food':w.kind;k[key]=(k[key]||0)+amount;w.state='home';}
@@ -316,7 +344,7 @@ function moveArmies(moveDt){
       const waypoint=a.path[Math.min(a.pathIndex,a.path.length-1)]||{x:t.x,z:t.z};
       const wx=waypoint.x-a.x,wz=waypoint.z-a.z,wd=Math.hypot(wx,wz);
       if(wd<1.8&&a.pathIndex<a.path.length-1)a.pathIndex++;
-      else if(wd>0){const move=Math.min(13*moveDt,wd);a.x+=wx/wd*move;a.z+=wz/wd*move;a.mesh.rotation.y=Math.atan2(wx,wz);}
+      else if(wd>0){const move=Math.min(11*moveDt,wd);a.x+=wx/wd*move;a.z+=wz/wd*move;a.mesh.rotation.y=Math.atan2(wx,wz);}
       a.mesh.position.set(a.x,terrainHeight(a.x,a.z),a.z);
     }else{
       a.phase='siege';
@@ -435,7 +463,7 @@ resize();createWorld(16);cameraUpdate();
 let frame=0;
 function animate(t){
   requestAnimationFrame(animate);
-  const dt=Math.min(.05,(t-(last||t))/1000);last=t;
+  const dt=Math.min(.033,(t-(last||t))/1000);last=t;
   if(!paused){acc+=dt*speed;while(acc>=.5){step();acc-=.5;}moveWorkers(dt*speed);moveArmies(dt*speed);}
   if(t-frame>33){renderer.render(scene,camera);frame=t;}
 }
