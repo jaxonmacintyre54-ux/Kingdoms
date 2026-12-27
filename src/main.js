@@ -41,8 +41,11 @@ function makeTerrain() {
   geo.rotateX(-Math.PI/2);
   const p=geo.attributes.position,colors=[];
   const low=new THREE.Color(0x456d3c),high=new THREE.Color(0x82905a),ridge=new THREE.Color(0xaaa58a);
+  const waterY=-20, channelBedY=waterY-4;
   for(let i=0;i<p.count;i++){
-    const x=p.getX(i),z=p.getZ(i),riverX=240+Math.sin(z*.0025)*170+Math.sin(z*.006)*45,riverDistance=Math.abs(x-riverX),channel=Math.max(0,1-riverDistance/38),carvedHeight=terrainHeight(x,z)-channel*130,h=carvedHeight;p.setY(i,h-.35);
+    const x=p.getX(i),z=p.getZ(i),riverX=240+Math.sin(z*.0025)*170+Math.sin(z*.006)*45,riverDistance=Math.abs(x-riverX);
+    const t=Math.max(0,Math.min(1,1-riverDistance/62)),blend=t*t*(3-2*t);
+    const h=terrainHeight(x,z)*(1-blend)+channelBedY*blend;p.setY(i,h-.35);
     const c=h>11?high.clone().lerp(ridge,Math.min(.7,(h-11)/12)):low.clone().lerp(high,Math.max(0,h+2)/15);
     colors.push(c.r,c.g,c.b);
   }
@@ -71,17 +74,7 @@ function makeTerrain() {
   const riverGeo=new THREE.BufferGeometry();riverGeo.setAttribute('position',new THREE.Float32BufferAttribute(riverPositions,3));riverGeo.setIndex(riverIndices);riverGeo.computeVertexNormals();
   const riverMat=new THREE.MeshStandardMaterial({color:0x168fd0,roughness:.22,metalness:.08,side:THREE.DoubleSide});
   terrainGroup.add(new THREE.Mesh(riverGeo,riverMat));
-  const bankMat=mat(0xc1a36a);
-  for(const side of [-1,1]){
-    const bankPositions=[],bankIndices=[];
-    for(let i=0;i<=riverSteps;i++){
-      const z=-WORLD/2+i*WORLD/riverSteps,x=240+Math.sin(z*.0025)*170+Math.sin(z*.006)*45+side*31;
-      bankPositions.push(x-2,waterY+1,z,x+2,waterY+1,z);
-      if(i<riverSteps){const a=i*2;bankIndices.push(a,a+2,a+1,a+1,a+2,a+3);}
-    }
-    const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(bankPositions,3));geo.setIndex(bankIndices);geo.computeVertexNormals();
-    terrainGroup.add(new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:0xc1a36a,side:THREE.DoubleSide})));
-  }
+  // No raised decorative bank strips: the terrain itself forms the riverbanks.
   for(const z of [-750,750]){
     const x=240+Math.sin(z*.0025)*170+Math.sin(z*.006)*45,y=waterY+3,bridge=new THREE.Group();bridge.position.set(x,y,z);
     for(let i=0;i<24;i++){const plank=new THREE.Mesh(new THREE.BoxGeometry(2.2,.32,58),shared.wood);plank.position.x=(i-11.5)*2.05;bridge.add(plank);}
@@ -127,8 +120,12 @@ function makeClaimGeometry(k,radius,ring=false){
   for(let j=0;j<=radial;j++){
     const t=j/radial,rr=ring?.985+.015*t:t;
     for(let i=0;i<=segments;i++){
-      const a=i/segments*Math.PI*2,nx=Math.cos(a)*rr,nz=Math.sin(a)*rr;
-      positions.push(nx,-nz,terrainHeight(k.x+nx*radius,k.z+nz*radius)-terrainHeight(k.x,k.z)+.85);
+      const a=i/segments*Math.PI*2,nx=Math.cos(a),nz=Math.sin(a);
+      const offsets=k.borderOffsets;
+      const oi=Math.round(i/segments*72)%72;
+      const deform=offsets?offsets[oi]:0;
+      const localR=rr*(radius+deform);
+      positions.push(nx*localR,-nz*localR,terrainHeight(k.x+nx*localR,k.z+nz*localR)-terrainHeight(k.x,k.z)+.85);
     }
   }
   for(let j=0;j<radial;j++)for(let i=0;i<segments;i++){
@@ -139,8 +136,8 @@ function makeClaimGeometry(k,radius,ring=false){
 }
 function updateClaim(k,force=false){
   if(!k.claimMesh)return;
-  if(!force&&Math.abs(k.landRadius-(k.claimGeometryRadius||0))<4)return;
-  k.claimGeometryRadius=k.landRadius;
+  if(!force&&!k.borderDirty&&Math.abs(k.landRadius-(k.claimGeometryRadius||0))<4)return;
+  k.claimGeometryRadius=k.landRadius;k.borderDirty=false;
   k.claimMesh.geometry.dispose();k.claimMesh.geometry=makeClaimGeometry(k,k.landRadius,false);
   k.claimRing.geometry.dispose();k.claimRing.geometry=makeClaimGeometry(k,k.landRadius,true);
   const base=terrainHeight(k.x,k.z)+.25;
@@ -358,7 +355,7 @@ function createWorld(n){
     while(tries<250&&(spots.some(q=>Math.hypot(q.x-p.x,q.z-p.z)<260)||nearRiver(p)));
     spots.push(p);
     const k={id:i,name:names[i%names.length],color:colors[i%colors.length],x:p.x,z:p.z,
-      alive:true,wood:45,food:55,gold:35,iron:0,bronze:0,stone:0,soldiers:6,hp:100,wallLevel:0,wallSlots:new Set(),policy:{terrain:.45,pressure:.35,spacing:.2},brain:0,cool:0,
+      alive:true,wood:45,food:55,gold:35,iron:0,bronze:0,stone:0,soldiers:6,hp:100,wallLevel:0,wallSlots:new Set(),borderOffsets:new Float32Array(72),borderDirty:true,policy:{terrain:.45,pressure:.35,spacing:.2},brain:0,cool:0,
       farms:0,houses:0,towers:0,barracks:0,granaries:0,blacksmiths:0,markets:0};
     kingdoms.push(k);makeSettlementAnchor(k);
     for(let j=0;j<4;j++)newWorker(k,j);
@@ -453,8 +450,38 @@ function moveArmies(moveDt){
     }
   }
 }
+function updateTerritoryWar(){
+  const count=72;
+  for(const k of kingdoms)if(k.alive&&k.borderOffsets){
+    for(let i=0;i<count;i++)k.borderOffsets[i]*=.9995;
+  }
+  for(let i=0;i<kingdoms.length;i++)for(let j=i+1;j<kingdoms.length;j++){
+    const a=kingdoms[i],b=kingdoms[j];if(!a.alive||!b.alive)continue;
+    const dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz);
+    const reach=a.landRadius+b.landRadius+180;
+    if(d>reach||d<1)continue;
+    const pressureA=Math.max(.15,a.soldiers+a.wallLevel*1.5+a.towers*4);
+    const pressureB=Math.max(.15,b.soldiers+b.wallLevel*1.5+b.towers*4);
+    const balance=(pressureA-pressureB)/(pressureA+pressureB);
+    const strength=Math.max(.02,(1-d/reach)*.34);
+    const pushA=balance>=0?strength:strength*.35;
+    const pushB=balance<=0?strength:strength*.35;
+    const angleA=Math.atan2(dz,dx),angleB=Math.atan2(-dz,-dx);
+    for(let n=-7;n<=7;n++){
+      const spread=n/72*Math.PI*2;
+      const ia=((Math.round((angleA+spread)/(Math.PI*2)*count)%count)+count)%count;
+      const ib=((Math.round((angleB+spread)/(Math.PI*2)*count)%count)+count)%count;
+      const weight=1-Math.abs(n)/9;
+      a.borderOffsets[ia]=Math.max(-48,Math.min(48,a.borderOffsets[ia]+pushA*weight*(balance>=0?1:-.35)));
+      b.borderOffsets[ib]=Math.max(-48,Math.min(48,b.borderOffsets[ib]+pushB*weight*(balance<=0?1:-.35)));
+    }
+    a.borderDirty=b.borderDirty=true;
+  }
+  for(const k of kingdoms)if(k.alive&&k.borderDirty)updateClaim(k);
+}
 function step(){
   tick++;
+  if(tick%2===0)updateTerritoryWar();
   for(const k of kingdoms)ai(k);
   // Unit movement is updated every rendered frame for smooth motion.
   for(const n of nodes)n.stock=Math.min(100,n.stock+.012);
