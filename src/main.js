@@ -23,7 +23,9 @@ const shared = {
   leather:mat(0x59432e), gold:mat(0xc4a64b), forest:mat(0x356b3d)
 };
 const WORLD = 3200;
+let terrainSeedX=0,terrainSeedZ=0,terrainGroup=null;
 const terrainHeight = (x,z) => {
+  x+=terrainSeedX;z+=terrainSeedZ;
   const broad=Math.sin(x*.0017+Math.sin(z*.0011)*1.8)*34+Math.cos(z*.0019+Math.sin(x*.0013)*1.4)*28;
   const hills=Math.sin(x*.0061+z*.0037)*13+Math.cos(z*.0073-x*.0042)*11+Math.sin((x+z)*.012)*5;
   const ridge=Math.pow(Math.max(0,Math.sin(x*.0024+z*.0017)*Math.cos(z*.0021-x*.0012)),2)*42;
@@ -31,6 +33,8 @@ const terrainHeight = (x,z) => {
 };
 
 function makeTerrain() {
+  if(terrainGroup)scene.remove(terrainGroup);
+  terrainGroup=new THREE.Group();terrainSeedX=Math.random()*1800;terrainSeedZ=Math.random()*1800;
   const divisions=300,geo=new THREE.PlaneGeometry(WORLD,WORLD,divisions,divisions);
   geo.rotateX(-Math.PI/2);
   const p=geo.attributes.position,colors=[];
@@ -41,7 +45,7 @@ function makeTerrain() {
     colors.push(c.r,c.g,c.b);
   }
   geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.computeVertexNormals();
-  scene.add(new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1})));
+  terrainGroup.add(new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1})));
 
   // Large raised hill domes sit above the height-mapped ground so they remain visible at every zoom.
   const hillMat=new THREE.MeshStandardMaterial({color:0x668b4b,roughness:1});
@@ -50,9 +54,9 @@ function makeTerrain() {
   for(const [x,z,radius,height] of hillSpots){
     const hill=new THREE.Mesh(new THREE.SphereGeometry(1,24,16),hillMat);
     hill.scale.set(radius,height,radius);hill.position.set(x,terrainHeight(x,z)-height*.55,z);
-    scene.add(hill);
+    terrainGroup.add(hill);
     const crown=new THREE.Mesh(new THREE.SphereGeometry(1,20,12),hillTops);
-    crown.scale.set(radius*.73,height*.34,radius*.73);crown.position.set(x,terrainHeight(x,z)+height*.55,z);scene.add(crown);
+    crown.scale.set(radius*.73,height*.34,radius*.73);crown.position.set(x,terrainHeight(x,z)+height*.55,z);terrainGroup.add(crown);
   }
 
   // A thick raised blue river tube guarantees a clearly visible river above the terrain.
@@ -64,7 +68,7 @@ function makeTerrain() {
   const riverCurve=new THREE.CatmullRomCurve3(riverPoints);
   const riverMat=new THREE.MeshStandardMaterial({color:0x168fd0,roughness:.22,metalness:.12});
   const river=new THREE.Mesh(new THREE.TubeGeometry(riverCurve,900,24,10,false),riverMat);
-  scene.add(river);
+  terrainGroup.add(river);
   const bankMat=mat(0xc1a36a);
   for(const side of [-1,1]){
     const bankPoints=[];
@@ -73,23 +77,23 @@ function makeTerrain() {
       bankPoints.push(new THREE.Vector3(x,terrainHeight(x,z)+.8,z));
     }
     const bank=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(bankPoints),900,4,5,false),bankMat);
-    scene.add(bank);
+    terrainGroup.add(bank);
   }
   for(const z of [-750,750]){
     const x=240+Math.sin(z*.0025)*170+Math.sin(z*.006)*45,y=terrainHeight(x,z)+28,bridge=new THREE.Group();bridge.position.set(x,y,z);
     for(let i=0;i<24;i++){const plank=new THREE.Mesh(new THREE.BoxGeometry(2.2,.32,58),shared.wood);plank.position.x=(i-11.5)*2.05;bridge.add(plank);}
     const railMat=mat(0x59432e);
     for(const side of [-1,1]){const rail=new THREE.Mesh(new THREE.BoxGeometry(50,.25,.22),railMat);rail.position.set(0,1.05,side*2.35);bridge.add(rail);}
-    scene.add(bridge);
+    terrainGroup.add(bridge);
   }
   for(let i=0;i<450;i++){
     const x=(Math.random()-.5)*WORLD*.94,z=(Math.random()-.5)*WORLD*.94;if(Math.abs(x-(240+Math.sin(z*.0025)*170+Math.sin(z*.006)*45))<48)continue;
     const tree=new THREE.Group();tree.position.set(x,terrainHeight(x,z),z);
     const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.18,.28,1.5,5),shared.wood);trunk.position.y=.7;tree.add(trunk);
-    const crown=new THREE.Mesh(new THREE.ConeGeometry(1.25,3.3,6),shared.forest);crown.position.y=2.7;tree.add(crown);scene.add(tree);
+    const crown=new THREE.Mesh(new THREE.ConeGeometry(1.25,3.3,6),shared.forest);crown.position.y=2.7;tree.add(crown);terrainGroup.add(tree);
   }
+  scene.add(terrainGroup);
 }
-makeTerrain();
 
 const colors=['#e45e57','#61a8e2','#e0b34f','#78c779','#b28ce0','#df83aa','#5ec5ba','#d28a55','#8fa8e3','#b6c65c','#dc8068','#72b8b1','#c29a60','#91c987','#ce86c9','#a3b6d3'];
 const names=['Ashen','Bluehaven','Goldcrest','Greenwatch','Moonfall','Roseguard','Tideholm','Ironvale','Stormkeep','Mosswood','Emberfall','Mistmoor','Highridge','Oakheart','Duskfort','Frostwall'];
@@ -229,6 +233,7 @@ function createWorld(n){
   for(const o of [...workers,...armies])scene.remove(o.mesh);
   for(const o of nodes)scene.remove(o.mesh);
   kingdoms.length=0;workers.length=0;armies.length=0;nodes.length=0;tick=0;
+  makeTerrain();
   for(let i=0;i<1200;i++){
     let x=(Math.random()-.5)*WORLD*.94,z=(Math.random()-.5)*WORLD*.94;
     const rx=240+Math.sin(z*.0025)*170+Math.sin(z*.006)*45;
