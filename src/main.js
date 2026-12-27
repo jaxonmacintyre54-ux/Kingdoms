@@ -175,7 +175,7 @@ function ai(k){
   if(k.wood<16||k.gold<10)return;
   const enemy=chooseEnemy(k),distance=enemy?Math.hypot(enemy.x-k.x,enemy.z-k.z):999;
   const armyBusy=armies.some(a=>a.owner===k.id);
-  if(k.wallLevel<16&&k.wood>=12&&k.hp<100){k.wood-=12;buildWall(k);return;}
+  if(k.wallLevel<16&&k.wood>=12&&(k.hp<100||k.brain>1.2)){k.wood-=12;buildWall(k);return;}
   if(k.buildings.filter(b=>b.type==='farm').length<2&&k.wood>=8){k.wood-=8;buildStructure(k,'farm');k.farms++;return;}
   if(k.buildings.filter(b=>b.type==='house').length<2&&k.wood>=10&&k.gold>=4){k.wood-=10;k.gold-=4;buildStructure(k,'house');k.houses++;return;}
   if(k.towers<2&&k.wood>=14&&k.gold>=8){k.wood-=14;k.gold-=8;buildStructure(k,'tower');k.towers++;return;}
