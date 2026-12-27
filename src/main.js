@@ -455,6 +455,48 @@ function event(message){
 
 // Utility-scored decisions replace random choices: urgent shortages take priority,
 // then the AI invests in defence, population and a force sized for its target.
+// Small per-kingdom feed-forward neural policy: 8 inputs -> 8 hidden neurons -> 6 action scores.
+// Weights are initialized per kingdom and updated online from battle and expansion outcomes.
+function initBrain(k){
+  if(k.nn)return k.nn;
+  const rand=()=>((Math.random()-.5)*.32);
+  const personality=k.personality||PERSONALITIES[4];
+  const nn={w1:Array.from({length:8},()=>Array.from({length:8},rand)),b1:Array(8).fill(0),
+    w2:Array.from({length:6},()=>Array.from({length:8},rand)),b2:[0,0,0,0,0,0],
+    hidden:Array(8).fill(0),outputs:Array(6).fill(.5),lastAction:-1,updates:0};
+  nn.b2[0]+=(personality.economy-1)*.28;
+  nn.b2[1]+=(personality.economy-1)*.22;
+  nn.b2[2]+=(personality.army-1)*.3;
+  nn.b2[3]+=(personality.wall-1)*.3;
+  nn.b2[4]+=(personality.claim-1)*.3;
+  nn.b2[5]+=(personality.army-1)*.22;
+  k.nn=nn;return nn;
+}
+function think(k,enemy,threatened,winRate){
+  const nn=initBrain(k),inputs=[
+    Math.min(1,k.food/120),Math.min(1,k.wood/100),Math.min(1,k.gold/100),
+    Math.min(1,k.soldiers/40),threatened?1:0,
+    enemy?Math.max(0,1-Math.hypot(enemy.x-k.x,enemy.z-k.z)/2600):0,
+    winRate,Math.min(1,(k.landRadius||0)/500)
+  ];
+  for(let h=0;h<8;h++){let v=nn.b1[h];for(let x=0;x<8;x++)v+=nn.w1[h][x]*inputs[x];nn.hidden[h]=Math.tanh(v);}
+  for(let o=0;o<6;o++){let v=nn.b2[o];for(let h=0;h<8;h++)v+=nn.w2[o][h]*nn.hidden[h];nn.outputs[o]=1/(1+Math.exp(-Math.max(-8,Math.min(8,v))));}
+  nn.inputs=inputs;return nn.outputs;
+}
+function rewardBrain(k,action,reward){
+  const nn=k?.nn;if(!nn||action<0||action>=6)return;
+  const rate=.018,err=Math.max(-1,Math.min(1,reward))*(1-nn.outputs[action]);
+  for(let h=0;h<8;h++){
+    const grad=err*nn.hidden[h],old=nn.w2[action][h];
+    nn.w2[action][h]+=rate*grad;
+    const back=err*old*(1-nn.hidden[h]*nn.hidden[h]);
+    for(let x=0;x<8;x++)nn.w1[h][x]+=rate*.35*back*nn.inputs[x];
+    nn.b1[h]+=rate*.35*back;
+  }
+  nn.b2[action]+=rate*err;nn.updates++;
+}
+function markBrainAction(k,action){if(k.nn)k.nn.lastAction=action;}
+
 function ai(k){
   if(!k.alive||k.cool-->0)return;
   k.cool=2;
@@ -475,7 +517,7 @@ function ai(k){
 
   // Strategy learning: successful raids reward measured aggression; failed raids
   // teach the kingdom to invest in troops and defence before trying again.
-  const winRate=(k.strategyMemory.wins+1)/(k.strategyMemory.wins+k.strategyMemory.losses+2);
+  const winRate=(k.strategyMemory.wins+1)/(k.strategyMemory.wins+k.strategyMemory.losses+2);\n  const policy=think(k,enemy,threatened,winRate);
   if(k.strategyMemory.losses>k.strategyMemory.wins){
     k.learned.aggression=Math.max(.18,k.learned.aggression-.001);
     k.learned.defense=Math.min(1,k.learned.defense+.0015);
@@ -497,7 +539,7 @@ function ai(k){
   if(k.granaries)k.food=Math.min(180,k.food+k.granaries*.025);
   if(k.markets)k.gold=Math.min(160,k.gold+k.markets*.035);
   if(k.food<24){
-    if(k.wood>=8&&farmCount<4){k.wood-=8;buildStructure(k,'farm');k.farms++;event(k.name+' prioritizes food and builds a farm.');return;}
+    if(k.wood>=8&&farmCount<4&&policy[0]>.22){markBrainAction(k,0);k.wood-=8;buildStructure(k,'farm');k.farms++;event(k.name+' prioritizes food and builds a farm.');return;}
     k.brain+=.04;return;
   }
   if(!hasHall){
@@ -507,14 +549,14 @@ function ai(k){
   if(k.wood<12||k.gold<5){return;}
 
   // Each personality follows a different economic/military balance.
-  if(farmCount<(personality.economy>1.3?3:2)&&k.wood>=9&&k.food<95){
-    k.wood-=9;buildStructure(k,'farm');k.farms++;event(k.name+' expands its farms.');return;
+  if(farmCount<(personality.economy>1.3?3:2)&&k.wood>=9&&k.food<95&&policy[0]>.28){
+    markBrainAction(k,0);k.wood-=9;buildStructure(k,'farm');k.farms++;event(k.name+' expands its farms.');return;
   }
-  if(houseCount<(personality.economy>1.3?4:2)&&k.wood>=10&&k.gold>=4){
-    k.wood-=10;k.gold-=4;buildStructure(k,'house');k.houses++;return;
+  if(houseCount<(personality.economy>1.3?4:2)&&k.wood>=10&&k.gold>=4&&policy[1]>.25){
+    markBrainAction(k,1);k.wood-=10;k.gold-=4;buildStructure(k,'house');k.houses++;return;
   }
-  if(k.barracks<1&&k.wood>=18&&k.stone>=5&&k.food>=35){
-    k.wood-=18;k.stone-=5;buildStructure(k,'barracks');k.barracks++;event(k.name+' trains for war with a new barracks.');return;
+  if(k.barracks<1&&k.wood>=18&&k.stone>=5&&k.food>=35&&policy[2]>.22){
+    markBrainAction(k,2);k.wood-=18;k.stone-=5;buildStructure(k,'barracks');k.barracks++;event(k.name+' trains for war with a new barracks.');return;
   }
   if(k.granaries<1&&k.wood>=12&&k.stone>=4&&k.food<115){
     k.wood-=12;k.stone-=4;buildStructure(k,'granary');k.granaries++;return;
@@ -527,10 +569,10 @@ function ai(k){
   }
 
   // Fortifications are deliberately limited unless an enemy is nearby.
-  const shouldFortify=threatened||k.hp<75||personality.name==='Guardian'&&k.wallLevel<6||(k.landRadius>100&&k.wallLevel<4&&k.wood>=12);
+  const shouldFortify=(threatened||k.hp<75||personality.name==='Guardian'&&k.wallLevel<6||(k.landRadius>100&&k.wallLevel<4&&k.wood>=12))&&policy[3]>.2;
   if(shouldFortify&&k.wallLevel<wallLimit&&k.wood>=12){
     const chance=Math.min(.9,.35*personality.wall+.25*k.learned.defense);
-    if(Math.random()<chance){k.wood-=12;buildWall(k);return;}
+    if(Math.random()<chance){markBrainAction(k,3);k.wood-=12;buildWall(k);return;}
   }
   const towerLimit=threatened?4:(personality.name==='Guardian'?3:1);
   if(k.towers<towerLimit&&k.wood>=14&&k.gold>=8&&(threatened||k.barracks>0)){
@@ -539,11 +581,11 @@ function ai(k){
 
   // Build a military before launching an expedition; do not send tiny raiding parties.
   const desiredTroops=k.barracks?Math.round(20+personality.army*10):12;
-  if(k.soldiers<desiredTroops&&k.gold>=9&&k.food>=12){
-    k.gold-=9;k.food-=8;k.soldiers+=2;return;
+  if(k.soldiers<desiredTroops&&k.gold>=9&&k.food>=12&&policy[2]>.18){
+    markBrainAction(k,2);k.gold-=9;k.food-=8;k.soldiers+=2;return;
   }
   const aggression=personality.army*(.25+k.learned.aggression*.65)*(winRate>.6?1.12:.82);
-  if(enemy&&!armyBusy&&k.barracks>0&&k.soldiers>=16&&k.food>=25&&distance<2500&&Math.random()<Math.min(.82,aggression*.22)){
+  if(enemy&&!armyBusy&&k.barracks>0&&k.soldiers>=16&&k.food>=25&&distance<2500&&Math.random()<Math.min(.82,aggression*.22)*(0.45+policy[5])){
     k.food-=12;
     spawnArmy(k,enemy);
     k.strategyMemory.raids++;
@@ -710,12 +752,12 @@ function moveArmies(moveDt){
         const defensePower=garrison*.025+defenseBonus;
         if(attackPower<=defensePower){
           a.count-=Math.max(1,Math.ceil((defensePower-attackPower)*.22));
-          t.strategyMemory.defended++;t.learned.defense=Math.min(1,t.learned.defense+.004);
+          t.strategyMemory.defended++;t.learned.defense=Math.min(1,t.learned.defense+.004);rewardBrain(t,3,.8);rewardBrain(owner,5,-.65);
           owner.strategyMemory.losses++;owner.learned.aggression=Math.max(.12,owner.learned.aggression-.006);
           if(a.count<=0){scene.remove(a.mesh);armies.splice(armies.indexOf(a),1);event(t.name+' repels an invading force.');continue;}
         }else{
           t.hp-=Math.max(.5,attackPower-defensePower);
-          t.strategyMemory.losses++;owner.strategyMemory.wins++;owner.learned.aggression=Math.min(1,owner.learned.aggression+.002);
+          t.strategyMemory.losses++;owner.strategyMemory.wins++;owner.learned.aggression=Math.min(1,owner.learned.aggression+.002);rewardBrain(owner,5,.8);rewardBrain(t,3,-.35);
         }
         if(t.hp<=0){
           t.alive=false;owner.gold+=30;owner.soldiers+=Math.ceil(a.count/2);owner.strategyMemory.wins++;owner.learned.expansion=Math.min(1,owner.learned.expansion+.08);
@@ -768,7 +810,7 @@ function updateTerritoryWar(){
     winner.borderDirty=loser.borderDirty=true;
     winner.strategyMemory??={wins:0,losses:0,defended:0,raids:0};
     loser.strategyMemory??={wins:0,losses:0,defended:0,raids:0};
-    winner.strategyMemory.wins++;loser.strategyMemory.losses++;
+    winner.strategyMemory.wins++;loser.strategyMemory.losses++;rewardBrain(winner,4,.9);rewardBrain(loser,4,-.55);
     winner.learned.expansion=Math.min(1,(winner.learned.expansion||.5)+.012);
     loser.learned.defense=Math.min(1,(loser.learned.defense||.5)+.012);
     loser.learned.aggression=Math.max(.15,(loser.learned.aggression||.5)-.006);
