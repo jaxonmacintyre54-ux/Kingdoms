@@ -268,8 +268,10 @@ function buildStructure(k,type){
 function nearest(k,type){
   let best=null,d0=Infinity;
   for(const n of nodes)if((n.type===type||(type==='food'&&n.type==='animals'))&&n.stock>5){
-    const d=(n.x-k.x)**2+(n.z-k.z)**2;
-    if(d<=Math.max(70,k.landRadius-12)**2&&d<d0){d0=d;best=n;}
+    const dx=n.x-k.x,dz=n.z-k.z,d=Math.hypot(dx,dz);
+    const angle=Math.atan2(dz,dx),sector=((Math.round(angle/(Math.PI*2)*72)%72)+72)%72;
+    const localEdge=k.landRadius+(k.borderOffsets?.[sector]||0)-12;
+    if(d<=Math.max(70,localEdge)**2&&d<d0){d0=d;best=n;}
   }
   return best;
 }
@@ -487,11 +489,14 @@ function moveWorkers(moveDt){
     if(w.role==='claimer'){
       if(w.state==='claim-idle'){
         const candidates=[];
-        for(let a=0;a<16;a++){
-          const angle=(a/16)*Math.PI*2;
-          const x=k.x+Math.cos(angle)*(k.landRadius+22),z=k.z+Math.sin(angle)*(k.landRadius+22);
+        k.borderOffsets??=Array(72).fill(0);
+        for(let a=0;a<24;a++){
+          const angle=(a/24)*Math.PI*2;
+          const sector=Math.round(angle/(Math.PI*2)*72)%72;
+          const localEdge=k.landRadius+(k.borderOffsets[sector]||0);
+          const x=k.x+Math.cos(angle)*(localEdge+22),z=k.z+Math.sin(angle)*(localEdge+22);
           const conflict=kingdoms.some(o=>o.alive&&o.id!==k.id&&Math.hypot(o.x-x,o.z-z)<o.landRadius+18);
-          if(!conflict)candidates.push({x,z,score:Math.random()});
+          if(!conflict)candidates.push({x,z,angle,sector,score:Math.random()});
         }
         candidates.sort((a,b)=>b.score-a.score);
         const p=candidates[0];if(p){w.targetX=p.x;w.targetZ=p.z;w.state='claim-move';}
@@ -506,12 +511,24 @@ function moveWorkers(moveDt){
           event(k.name+' land claimer has reached new ground.');
         }else if((w.timer+=moveDt)>=1.8){
           const actual=Math.hypot(w.mesh.position.x-k.x,w.mesh.position.z-k.z);
-          if(actual>k.landRadius-3){
-            const before=k.landRadius;
-            k.landRadius=Math.min(520,Math.max(k.landRadius+2,actual+3));
+          if(actual>0){
+            // Expand only the frontier sector where the claimer physically arrived.
+            // The kingdom's base radius stays unchanged; neighboring sectors blend
+            // into the new local bulge instead of inflating the whole circle.
+            k.borderOffsets??=Array(72).fill(0);
+            const angle=Math.atan2(w.targetZ-k.z,w.targetX-k.x);
+            const sector=Math.round(angle/(Math.PI*2)*72)%72;
+            const before=k.borderOffsets[sector]||0;
+            const growth=Math.min(18,Math.max(5,actual-k.landRadius+12));
+            k.borderOffsets[sector]=Math.min(95,before+growth);
+            for(let n=-3;n<=3;n++){
+              const idx=(sector+n+72)%72;
+              const blend=1-Math.abs(n)/4;
+              k.borderOffsets[idx]=Math.min(95,(k.borderOffsets[idx]||0)+growth*blend*.72);
+            }
             k.learned.expansion=Math.min(1,(k.learned.expansion||.5)+.003);
-            updateClaim(k,true);
-            event(k.name+' claims new land after its claimer arrives.');
+            k.borderDirty=true;updateClaim(k,true);
+            event(k.name+' expands its frontier where its land claimer arrived.');
           }
           w.state='claim-idle';
         }
