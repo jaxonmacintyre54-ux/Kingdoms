@@ -124,8 +124,8 @@ function makeClaimGeometry(k,radius,ring=false){
       const offsets=k.borderOffsets;
       const oi=Math.round(i/segments*72)%72;
       const deform=offsets?offsets[oi]:0;
-      const localR=rr*(radius+deform);
-      positions.push(nx*localR,-nz*localR,terrainHeight(k.x+nx*localR,k.z+nz*localR)-terrainHeight(k.x,k.z)+.85);
+      const localR=rr*(1+deform/radius);
+      positions.push(nx*localR,-nz*localR,terrainHeight(k.x+nx*localR*radius,k.z+nz*localR*radius)-terrainHeight(k.x,k.z)+.85);
     }
   }
   for(let j=0;j<radial;j++)for(let i=0;i<segments;i++){
