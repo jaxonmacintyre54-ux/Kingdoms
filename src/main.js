@@ -9,8 +9,8 @@ renderer.setClearColor(0x9bb4a0);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9bb4a0);
-scene.fog = new THREE.Fog(0x9bb4a0, 190, 390);
-const camera = new THREE.PerspectiveCamera(48, 1, .1, 600);
+scene.fog = new THREE.Fog(0x9bb4a0, 2400, 6200);
+const camera = new THREE.PerspectiveCamera(48, 1, .1, 7000);
 scene.add(new THREE.HemisphereLight(0xe7f1df, 0x40513b, 2));
 const sun = new THREE.DirectionalLight(0xffedce, 2);
 sun.position.set(-40, 80, 35);
@@ -22,15 +22,16 @@ const shared = {
   wood:mat(0x725239), roof:mat(0x655044), skin:mat(0xd5ad86),
   leather:mat(0x59432e), gold:mat(0xc4a64b), forest:mat(0x356b3d)
 };
-const WORLD = 320;
-const terrainHeight = (x,z) =>
-  Math.sin(x*.026)*8 + Math.cos(z*.023)*6 +
-  Math.sin((x+z)*.018)*8 +
-  Math.cos(Math.hypot(x-48,z+28)*.025)*13 +
-  Math.sin(Math.hypot(x+82,z-62)*.032)*8;
+const WORLD = 3200;
+const terrainHeight = (x,z) => {
+  const broad=Math.sin(x*.0017+Math.sin(z*.0011)*1.8)*34+Math.cos(z*.0019+Math.sin(x*.0013)*1.4)*28;
+  const hills=Math.sin(x*.0061+z*.0037)*13+Math.cos(z*.0073-x*.0042)*11+Math.sin((x+z)*.012)*5;
+  const ridge=Math.pow(Math.max(0,Math.sin(x*.0024+z*.0017)*Math.cos(z*.0021-x*.0012)),2)*42;
+  return broad+hills+ridge;
+};
 
 function makeTerrain() {
-  const divisions=150,geo=new THREE.PlaneGeometry(WORLD,WORLD,divisions,divisions);
+  const divisions=300,geo=new THREE.PlaneGeometry(WORLD,WORLD,divisions,divisions);
   geo.rotateX(-Math.PI/2);
   const p=geo.attributes.position,colors=[];
   const low=new THREE.Color(0x456d3c),high=new THREE.Color(0x82905a),ridge=new THREE.Color(0xaaa58a);
@@ -45,7 +46,7 @@ function makeTerrain() {
   // Large raised hill domes sit above the height-mapped ground so they remain visible at every zoom.
   const hillMat=new THREE.MeshStandardMaterial({color:0x668b4b,roughness:1});
   const hillTops=new THREE.MeshStandardMaterial({color:0x82985b,roughness:1});
-  const hillSpots=[[-105,-95,24,15],[-65,5,27,17],[5,-112,30,18],[88,-82,25,15],[112,20,28,17],[-100,105,30,18],[-15,95,25,15],[72,112,31,19],[5,12,22,13]];
+  const hillSpots=Array.from({length:55},()=>[(Math.random()-.5)*WORLD*.92,(Math.random()-.5)*WORLD*.92,45+Math.random()*100,22+Math.random()*55]);
   for(const [x,z,radius,height] of hillSpots){
     const hill=new THREE.Mesh(new THREE.SphereGeometry(1,24,16),hillMat);
     hill.scale.set(radius,height,radius);hill.position.set(x,terrainHeight(x,z)-height*.55,z);
@@ -56,33 +57,33 @@ function makeTerrain() {
 
   // A thick raised blue river tube guarantees a clearly visible river above the terrain.
   const riverPoints=[];
-  for(let i=0;i<=80;i++){
-    const z=-WORLD/2+i*WORLD/80,x=24+Math.sin(z*.025)*17;
-    riverPoints.push(new THREE.Vector3(x,terrainHeight(x,z)+1.8,z));
+  for(let i=0;i<=240;i++){
+    const z=-WORLD/2+i*WORLD/240,x=240+Math.sin(z*.0025)*170+Math.sin(z*.006)*45;
+    riverPoints.push(new THREE.Vector3(x,terrainHeight(x,z)+3,z));
   }
   const riverCurve=new THREE.CatmullRomCurve3(riverPoints);
   const riverMat=new THREE.MeshStandardMaterial({color:0x168fd0,roughness:.22,metalness:.12});
-  const river=new THREE.Mesh(new THREE.TubeGeometry(riverCurve,240,5.2,10,false),riverMat);
+  const river=new THREE.Mesh(new THREE.TubeGeometry(riverCurve,900,24,10,false),riverMat);
   scene.add(river);
   const bankMat=mat(0xc1a36a);
   for(const side of [-1,1]){
     const bankPoints=[];
-    for(let i=0;i<=80;i++){
-      const z=-WORLD/2+i*WORLD/80,x=24+Math.sin(z*.025)*17+side*6.2;
+    for(let i=0;i<=240;i++){
+      const z=-WORLD/2+i*WORLD/240,x=240+Math.sin(z*.0025)*170+Math.sin(z*.006)*45+side*29;
       bankPoints.push(new THREE.Vector3(x,terrainHeight(x,z)+.8,z));
     }
-    const bank=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(bankPoints),200,.85,5,false),bankMat);
+    const bank=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(bankPoints),900,4,5,false),bankMat);
     scene.add(bank);
   }
-  for(const z of [-75,75]){
-    const x=24+Math.sin(z*.025)*17,y=terrainHeight(x,z)+2.8,bridge=new THREE.Group();bridge.position.set(x,y,z);
+  for(const z of [-750,750]){
+    const x=240+Math.sin(z*.0025)*170+Math.sin(z*.006)*45,y=terrainHeight(x,z)+28,bridge=new THREE.Group();bridge.position.set(x,y,z);
     for(let i=0;i<7;i++){const plank=new THREE.Mesh(new THREE.BoxGeometry(2.2,.32,5.2),shared.wood);plank.position.x=(i-3)*2.05;bridge.add(plank);}
     const railMat=mat(0x59432e);
     for(const side of [-1,1]){const rail=new THREE.Mesh(new THREE.BoxGeometry(14,.25,.22),railMat);rail.position.set(0,1.05,side*2.35);bridge.add(rail);}
     scene.add(bridge);
   }
-  for(let i=0;i<95;i++){
-    const x=Math.random()*280-140,z=Math.random()*280-140;if(Math.abs(x-(24+Math.sin(z*.025)*17))<11)continue;
+  for(let i=0;i<1050;i++){
+    const x=(Math.random()-.5)*WORLD*.94,z=(Math.random()-.5)*WORLD*.94;if(Math.abs(x-(240+Math.sin(z*.0025)*170+Math.sin(z*.006)*45))<48)continue;
     const tree=new THREE.Group();tree.position.set(x,terrainHeight(x,z),z);
     const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.18,.28,1.5,5),shared.wood);trunk.position.y=.7;tree.add(trunk);
     const crown=new THREE.Mesh(new THREE.ConeGeometry(1.25,3.3,6),shared.forest);crown.position.y=2.7;tree.add(crown);scene.add(tree);
@@ -93,7 +94,7 @@ makeTerrain();
 const colors=['#e45e57','#61a8e2','#e0b34f','#78c779','#b28ce0','#df83aa','#5ec5ba','#d28a55','#8fa8e3','#b6c65c','#dc8068','#72b8b1','#c29a60','#91c987','#ce86c9','#a3b6d3'];
 const names=['Ashen','Bluehaven','Goldcrest','Greenwatch','Moonfall','Roseguard','Tideholm','Ironvale','Stormkeep','Mosswood','Emberfall','Mistmoor','Highridge','Oakheart','Duskfort','Frostwall'];
 const kingdoms=[],workers=[],armies=[],nodes=[];
-let paused=false,tick=0,speed=1,last=0,acc=0,camYaw=.7,camPitch=.8,camDist=190,target=new THREE.Vector3(),drag=null;
+let paused=false,tick=0,speed=1,last=0,acc=0,camYaw=.7,camPitch=.8,camDist=1900,target=new THREE.Vector3(),drag=null;
 
 function box(parent,w,h,d,material,x,y,z){
   const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);
@@ -109,16 +110,17 @@ function person(color,isWorker=false){
 }
 function addResource(type,x,z){
   const g=new THREE.Group();g.position.set(x,terrainHeight(x,z),z);
-  if(type==='wood'){
-    for(let i=0;i<3;i++){const t=new THREE.Mesh(new THREE.ConeGeometry(1.1,2.7,6),shared.forest);t.position.set((i-1)*.8,1.3,0);g.add(t);}
-  }else{
-    const m=new THREE.Mesh(new THREE.DodecahedronGeometry(1.4),type==='gold'?shared.gold:mat(0x7fae4e));m.position.y=.8;g.add(m);
-  }
+  if(type==='wood'){for(let i=0;i<3;i++){const t=new THREE.Mesh(new THREE.ConeGeometry(4,11,6),shared.forest);t.position.set((i-1)*3,5.5,0);g.add(t);}}
+  else if(type==='animals'){for(let i=0;i<3;i++){const b=new THREE.Mesh(new THREE.BoxGeometry(5,3,2.5),mat(0xd8d0b8));b.position.set((i-1)*6,2,0);g.add(b);}}
+  else{const colors={food:0x7fae4e,gold:0xc4a64b,iron:0x68747b,bronze:0xb87542,stone:0x999a98};const m=new THREE.Mesh(new THREE.DodecahedronGeometry(5),mat(colors[type]||0x7fae4e));m.position.y=3;g.add(m);}
   scene.add(g);nodes.push({type,x,z,stock:100,mesh:g});
 }
 function makeSettlementAnchor(k){
   // Invisible home anchor; the kingdom starts with no visible buildings.
   const g=new THREE.Group();g.position.set(k.x,terrainHeight(k.x,k.z),k.z);scene.add(g);k.group=g;
+  const cm=new THREE.Mesh(new THREE.CircleGeometry(1,48),new THREE.MeshBasicMaterial({color:k.color,transparent:true,opacity:.13,side:THREE.DoubleSide,depthWrite:false}));cm.rotation.x=-Math.PI/2;cm.position.set(k.x,terrainHeight(k.x,k.z)+1.5,k.z);cm.scale.set(65,65,1);scene.add(cm);
+  const cr=new THREE.Mesh(new THREE.RingGeometry(.985,1,48),new THREE.MeshBasicMaterial({color:k.color,transparent:true,opacity:.8,side:THREE.DoubleSide}));cr.rotation.x=-Math.PI/2;cr.position.copy(cm.position);cr.scale.copy(cm.scale);scene.add(cr);
+  k.claimMesh=cm;k.claimRing=cr;k.landRadius=65;
   k.wallParts=[];k.buildings=[];k.wallLevel=0;k.towerLevel=0;
 }
 function buildWall(k){
@@ -167,14 +169,14 @@ function chooseEnemy(k){
     .sort((a,b)=>a.score-b.score)[0]?.o;
 }
 
-const PATH_CELL=4, PATH_HALF=40;
+const PATH_CELL=40, PATH_HALF=80;
 function pathKey(ix,iz){return iz*PATH_HALF+ix;}
 function worldCell(x,z){return {ix:Math.max(0,Math.min(PATH_HALF-1,Math.floor((x+WORLD/2)/PATH_CELL))),iz:Math.max(0,Math.min(PATH_HALF-1,Math.floor((z+WORLD/2)/PATH_CELL)))};}
 function cellWorld(ix,iz){return {x:-WORLD/2+(ix+.5)*PATH_CELL,z:-WORLD/2+(iz+.5)*PATH_CELL};}
 function blockedCell(ix,iz){
-  const {x,z}=cellWorld(ix,iz),riverX=24+Math.sin(z*.025)*17;
-  const bridge=Math.abs(z+75)<4.5||Math.abs(z-75)<4.5;
-  return Math.abs(x-riverX)<5.5&&!bridge;
+  const {x,z}=cellWorld(ix,iz),riverX=240+Math.sin(z*.0025)*170+Math.sin(z*.006)*45;
+  const bridge=Math.abs(z+750)<45||Math.abs(z-750)<45;
+  return Math.abs(x-riverX)<27&&!bridge;
 }
 class MinHeap{
   constructor(){this.a=[];}
@@ -189,7 +191,7 @@ function findPath(sx,sz,tx,tz){
   open.push({ix:start.ix,iz:start.iz,id:sid,f:heuristic(start.ix,start.iz)});
   const dirs=[[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1]];
   let found=false,iterations=0;
-  while(open.a.length&&iterations++<7000){
+  while(open.a.length&&iterations++<18000){
     const cur=open.pop();if(closed.has(cur.id))continue;
     if(cur.id===gid){found=true;break;}closed.add(cur.id);
     for(const [dx,dz] of dirs){
@@ -222,28 +224,29 @@ function spawnArmy(k,targetKing){
   k.soldiers=Math.max(1,k.soldiers-count);
 }
 function createWorld(n){
-  for(const o of kingdoms)if(o.group)scene.remove(o.group);
+  for(const o of kingdoms){if(o.group)scene.remove(o.group);if(o.claimMesh)scene.remove(o.claimMesh);if(o.claimRing)scene.remove(o.claimRing);}
   for(const o of [...workers,...armies])scene.remove(o.mesh);
   for(const o of nodes)scene.remove(o.mesh);
   kingdoms.length=0;workers.length=0;armies.length=0;nodes.length=0;tick=0;
-  for(let i=0;i<95;i++){
-    let x=Math.random()*280-140,z=Math.random()*280-140;
-    if(Math.abs(x-(24+Math.sin(z*.025)*17))<7)x+=15;
-    addResource(['wood','food','gold'][i%3],x,z);
+  for(let i=0;i<1900;i++){
+    let x=(Math.random()-.5)*WORLD*.94,z=(Math.random()-.5)*WORLD*.94;
+    const rx=240+Math.sin(z*.0025)*170+Math.sin(z*.006)*45;
+    if(Math.abs(x-rx)<45)x+=Math.sign(x-rx||1)*65;
+    addResource(['wood','food','gold','iron','bronze','animals','stone'][i%7],x,z);
   }
   const spots=[];
   const nearRiver=p=>{
-    const riverX=24+Math.sin(p.z*.025)*17;
-    const bridgeZone=Math.abs(Math.abs(p.z)-75)<5;
-    return Math.abs(p.x-riverX)<10&&!bridgeZone;
+    const riverX=240+Math.sin(p.z*.0025)*170+Math.sin(p.z*.006)*45;
+    const bridgeZone=Math.abs(Math.abs(p.z)-750)<45;
+    return Math.abs(p.x-riverX)<55&&!bridgeZone;
   };
   for(let i=0;i<n;i++){
     let p,tries=0;
-    do{p={x:Math.random()*220-110,z:Math.random()*220-110};tries++;}
-    while(tries<250&&(spots.some(q=>Math.hypot(q.x-p.x,q.z-p.z)<25)||nearRiver(p)));
+    do{p={x:(Math.random()-.5)*WORLD*.82,z:(Math.random()-.5)*WORLD*.82};tries++;}
+    while(tries<250&&(spots.some(q=>Math.hypot(q.x-p.x,q.z-p.z)<260)||nearRiver(p)));
     spots.push(p);
     const k={id:i,name:names[i%names.length],color:colors[i%colors.length],x:p.x,z:p.z,
-      wood:35,food:45,gold:30,soldiers:6,hp:100,wallLevel:0,brain:0,cool:0,alive:true,
+      wood:45,food:55,gold:35,iron:0,bronze:0,stone:0,soldiers:6,hp:100,wallLevel:0,brain:0,cool:0,
       farms:0,houses:0,towers:0};
     kingdoms.push(k);makeSettlementAnchor(k);
     for(let j=0;j<4;j++)newWorker(k,j);
@@ -259,6 +262,7 @@ function event(message){
 // then the AI invests in defence, population and a force sized for its target.
 function ai(k){
   if(!k.alive||k.cool-->0)return;k.cool=2;
+  k.landRadius=Math.min(520,k.landRadius+.7);k.claimMesh.scale.set(k.landRadius,k.landRadius,1);k.claimRing.scale.set(k.landRadius,k.landRadius,1);
   k.food=Math.max(0,k.food-.11-k.soldiers*.012);
   if(k.food<10){const farm=k.buildings.filter(b=>b.type==='farm').length;if(k.wood>=8&&farm<3){k.wood-=8;buildStructure(k,'farm');k.farms++;event(k.name+' expands its farmland.');}return;}
   if(k.wood<14||k.gold<8)return;
@@ -270,34 +274,28 @@ function ai(k){
   if(k.buildings.filter(b=>b.type==='house').length<2&&k.wood>=10&&k.gold>=4){k.wood-=10;k.gold-=4;buildStructure(k,'house');k.houses++;return;}
   if(k.towers<2&&k.wood>=14&&k.gold>=8){k.wood-=14;k.gold-=8;buildStructure(k,'tower');k.towers++;return;}
   if(k.gold>=9&&k.food>=8&&k.soldiers<18){k.gold-=9;k.food-=8;k.soldiers+=2;return;}
-  if(enemy&&!armyBusy&&k.soldiers>=7&&k.food>=14&&distance<210&&k.brain>2){
+  if(enemy&&!armyBusy&&k.soldiers>=7&&k.food>=14&&distance<2100&&k.brain>2){
     k.food-=12;spawnArmy(k,enemy);event(k.name+' dispatches troops toward '+enemy.name+'.');
   }
   // Learning bias: surviving long enough to defend and grow increases the
   // chance of investing in walls before launching future expeditions.
   k.brain+=.04;
 }
-function moveWorkers(){
+function moveWorkers(moveDt){
   for(const w of workers){
     const k=kingdoms[w.owner];if(!k?.alive)continue;
     if(w.state==='idle'){w.kind=k.food<18?'food':k.wood<22?'wood':k.gold<16?'gold':w.kind;const n=nearest(k,w.kind);if(n){w.node=n;w.state='out';}}
     if(!w.node)continue;
     const home=w.state==='home',tx=home?k.x:w.node.x,tz=home?k.z:w.node.z;
     const dx=tx-w.mesh.position.x,dz=tz-w.mesh.position.z,d=Math.hypot(dx,dz);
-    if(d>1){
-      const step=Math.min(.28,d),nx=w.mesh.position.x+dx/d*step,nz=w.mesh.position.z+dz/d*step;
-      // Gentle terrain-aware steering avoids sending units straight across the river.
-      const riverX=24+Math.sin(nz*.025)*17;
-      if(Math.abs(nx-riverX)<4){w.mesh.position.x+=dx/d*step*.35;w.mesh.position.z+=dz/d*step*.35;}
-      else{w.mesh.position.x=nx;w.mesh.position.z=nz;}
-      w.mesh.position.y=terrainHeight(w.mesh.position.x,w.mesh.position.z);
-    }else if(w.state==='out'){w.state='gather';w.timer=0;}
+    if(d>2){const step=Math.min(9*moveDt,d),nx=w.mesh.position.x+dx/d*step,nz=w.mesh.position.z+dz/d*step;w.mesh.position.x=nx;w.mesh.position.z=nz;w.mesh.position.y=terrainHeight(nx,nz);w.mesh.rotation.y=Math.atan2(dx,dz);}
+    else if(w.state==='out'){w.state='gather';w.timer=0;}
     else if(w.state==='gather'){
-      if(++w.timer>12){const amount=Math.min(7,w.node.stock);w.node.stock-=amount;k[w.kind]+=amount;w.state='home';}
+      if((w.timer+=moveDt)>.8){const amount=Math.min(7,w.node.stock);w.node.stock-=amount;const key=w.kind==='animals'?'food':w.kind;k[key]=(k[key]||0)+amount;w.state='home';}
     }else{w.state='idle';w.node=null;}
   }
 }
-function moveArmies(){
+function moveArmies(moveDt){
   for(const a of [...armies]){
     const t=a.target,owner=kingdoms[a.owner];
     if(!t.alive||!owner?.alive){scene.remove(a.mesh);armies.splice(armies.indexOf(a),1);continue;}
@@ -307,7 +305,7 @@ function moveArmies(){
       const waypoint=a.path[Math.min(a.pathIndex,a.path.length-1)]||{x:t.x,z:t.z};
       const wx=waypoint.x-a.x,wz=waypoint.z-a.z,wd=Math.hypot(wx,wz);
       if(wd<1.8&&a.pathIndex<a.path.length-1)a.pathIndex++;
-      else if(wd>0){const move=Math.min(.48,wd);a.x+=wx/wd*move;a.z+=wz/wd*move;}
+      else if(wd>0){const move=Math.min(13*moveDt,wd);a.x+=wx/wd*move;a.z+=wz/wd*move;a.mesh.rotation.y=Math.atan2(wx,wz);}
       a.mesh.position.set(a.x,terrainHeight(a.x,a.z),a.z);
     }else{
       a.phase='siege';
@@ -316,6 +314,7 @@ function moveArmies(){
         t.hp-=Math.max(1,a.count*.55-t.wallLevel*.22-garrison*.025);
         if(t.hp<=0){
           t.alive=false;owner.gold+=30;owner.soldiers+=Math.ceil(a.count/2);
+          owner.landRadius=Math.min(700,owner.landRadius+t.landRadius*.55);owner.claimMesh.scale.set(owner.landRadius,owner.landRadius,1);owner.claimRing.scale.set(owner.landRadius,owner.landRadius,1);t.claimMesh.material.color.set(owner.color);t.claimRing.material.color.set(owner.color);t.claimMesh.material.opacity=.16;
           event(t.name+' has been conquered by '+owner.name+'.');
           scene.remove(t.group);scene.remove(a.mesh);armies.splice(armies.indexOf(a),1);
         }
@@ -326,7 +325,7 @@ function moveArmies(){
 function step(){
   tick++;
   for(const k of kingdoms)ai(k);
-  moveWorkers();moveArmies();
+  moveWorkers(.5);moveArmies(.5);
   for(const n of nodes)n.stock=Math.min(100,n.stock+.012);
   if(tick%8===0)updateUI();
 }
@@ -374,7 +373,7 @@ canvas.addEventListener('pointermove',e=>{
   activePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
   if(activePointers.size>=2&&touchGesture){
     const mid=pointerMidpoint(),dist=pointerDistance();
-    camDist=Math.max(20,Math.min(360,touchGesture.camDist-(dist-touchGesture.distance)*.45));
+    camDist=Math.max(80,Math.min(3600,touchGesture.camDist-(dist-touchGesture.distance)*.45));
     const scale=camDist*.003;
     target.x=touchGesture.targetX-(mid.x-touchGesture.midX)*Math.cos(camYaw)*scale+(mid.y-touchGesture.midY)*Math.sin(camYaw)*scale;
     target.z=touchGesture.targetZ+(mid.x-touchGesture.midX)*Math.sin(camYaw)*scale+(mid.y-touchGesture.midY)*Math.cos(camYaw)*scale;
@@ -403,7 +402,7 @@ function releasePointer(e){
 }
 canvas.addEventListener('pointerup',releasePointer);
 canvas.addEventListener('pointercancel',releasePointer);
-canvas.addEventListener('wheel',e=>{e.preventDefault();camDist=Math.max(20,Math.min(360,camDist+e.deltaY*.08));cameraUpdate();},{passive:false});
+canvas.addEventListener('wheel',e=>{e.preventDefault();camDist=Math.max(80,Math.min(3600,camDist+e.deltaY*.8));cameraUpdate();},{passive:false});
 window.addEventListener('keydown',e=>{
   const f=e.key.toLowerCase(),s=camDist*.035;
   if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(f)){
@@ -426,7 +425,7 @@ let frame=0;
 function animate(t){
   requestAnimationFrame(animate);
   const dt=Math.min(.05,(t-(last||t))/1000);last=t;
-  if(!paused){acc+=dt*speed;while(acc>=.5){step();acc-=.5;}}
+  if(!paused){acc+=dt*speed;while(acc>=.5){step();acc-=.5;}moveWorkers(dt*speed);moveArmies(dt*speed);}
   if(t-frame>33){renderer.render(scene,camera);frame=t;}
 }
 requestAnimationFrame(animate);
