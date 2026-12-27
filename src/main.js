@@ -269,14 +269,14 @@ function nearest(k,type){
   let best=null,d0=Infinity;
   for(const n of nodes)if((n.type===type||(type==='food'&&n.type==='animals'))&&n.stock>5){
     const d=(n.x-k.x)**2+(n.z-k.z)**2;
-    if(d<d0){d0=d;best=n;}
+    if(d<=Math.max(70,k.landRadius-12)**2&&d<d0){d0=d;best=n;}
   }
   return best;
 }
 function newWorker(k,i){
   const mesh=person(k.color,true);mesh.scale.setScalar(.72);
   mesh.position.set(k.x,terrainHeight(k.x,k.z),k.z);scene.add(mesh);
-  workers.push({owner:k.id,mesh,node:null,state:'idle',kind:['wood','food','gold','stone'][i%4],timer:0});
+  workers.push({owner:k.id,mesh,node:null,state:i===4?'claim-idle':'idle',role:i===4?'claimer':'worker',kind:['wood','food','gold','stone'][i%4],timer:0,targetX:k.x,targetZ:k.z});
 }
 function chooseEnemy(k){
   return kingdoms.filter(o=>o.alive&&o.id!==k.id)
@@ -365,7 +365,7 @@ function createWorld(n){
       alive:true,personality:PERSONALITIES[i%PERSONALITIES.length],strategyMemory:{wins:0,losses:0,defended:0,raids:0},learned:{aggression:.5,defense:.5,expansion:.5},wood:65,food:70,gold:45,iron:0,bronze:0,stone:0,soldiers:9,hp:100,wallLevel:0,wallSlots:new Set(),borderOffsets:new Float32Array(72),borderDirty:true,policy:{terrain:.45,pressure:.35,spacing:.2},brain:0,cool:0,
       farms:0,houses:0,towers:0,barracks:0,granaries:0,blacksmiths:0,markets:0};
     kingdoms.push(k);makeSettlementAnchor(k);
-    for(let j=0;j<4;j++)newWorker(k,j);
+    for(let j=0;j<5;j++)newWorker(k,j);
   }
   if(kingdoms.length){
     target.set(kingdoms.reduce((v,k)=>v+k.x,0)/kingdoms.length,0,kingdoms.reduce((v,k)=>v+k.z,0)/kingdoms.length);
@@ -419,8 +419,6 @@ function ai(k){
   k.learningSamples=(k.learningSamples||0)+1;
 
   // Economy and land growth come before expensive fortifications.
-  k.landRadius=Math.min(520,k.landRadius+.7*(.7+k.learned.expansion*.6)*personality.claim);
-  updateClaim(k);
   k.food=Math.max(0,k.food-.11-k.soldiers*.012);
   if(k.granaries)k.food=Math.min(180,k.food+k.granaries*.025);
   if(k.markets)k.gold=Math.min(160,k.gold+k.markets*.035);
@@ -482,14 +480,44 @@ function ai(k){
 
   // When safe and economically stable, invest in expansion instead of endlessly
   // completing a wall ring. Opportunists change priorities based on what worked.
-  if(!threatened&&k.landRadius<420&&k.learned.expansion>.35){
-    k.landRadius=Math.min(520,k.landRadius+1.8*personality.claim);
-    updateClaim(k);
-  }
 }
 function moveWorkers(moveDt){
   for(const w of workers){
     const k=kingdoms[w.owner];if(!k?.alive)continue;
+    if(w.role==='claimer'){
+      if(w.state==='claim-idle'){
+        const candidates=[];
+        for(let a=0;a<16;a++){
+          const angle=(a/16)*Math.PI*2;
+          const x=k.x+Math.cos(angle)*(k.landRadius+22),z=k.z+Math.sin(angle)*(k.landRadius+22);
+          const conflict=kingdoms.some(o=>o.alive&&o.id!==k.id&&Math.hypot(o.x-x,o.z-z)<o.landRadius+18);
+          if(!conflict)candidates.push({x,z,score:Math.random()});
+        }
+        candidates.sort((a,b)=>b.score-a.score);
+        const p=candidates[0];if(p){w.targetX=p.x;w.targetZ=p.z;w.state='claim-move';}
+      }
+      if(w.state==='claim-move'||w.state==='claiming'){
+        const dx=w.targetX-w.mesh.position.x,dz=w.targetZ-w.mesh.position.z,d=Math.hypot(dx,dz);
+        if(w.state==='claim-move'&&d>3){
+          const step=Math.min(10*moveDt,d),nx=w.mesh.position.x+dx/d*step,nz=w.mesh.position.z+dz/d*step;
+          w.mesh.position.set(nx,terrainHeight(nx,nz)+.1,nz);w.mesh.rotation.y=Math.atan2(dx,dz);
+        }else if(w.state==='claim-move'){
+          w.state='claiming';w.timer=0;
+          event(k.name+' land claimer has reached new ground.');
+        }else if((w.timer+=moveDt)>=1.8){
+          const actual=Math.hypot(w.mesh.position.x-k.x,w.mesh.position.z-k.z);
+          if(actual>k.landRadius-3){
+            const before=k.landRadius;
+            k.landRadius=Math.min(520,Math.max(k.landRadius+2,actual+3));
+            k.learned.expansion=Math.min(1,(k.learned.expansion||.5)+.003);
+            updateClaim(k,true);
+            event(k.name+' claims new land after its claimer arrives.');
+          }
+          w.state='claim-idle';
+        }
+      }
+      continue;
+    }
     if(w.state==='idle'){w.kind=k.food<18?'food':k.wood<22?'wood':k.gold<16?'gold':k.iron<10?'iron':k.bronze<10?'bronze':k.stone<12?'stone':w.kind;const n=nearest(k,w.kind);if(n){w.node=n;w.state='out';}}
     if(!w.node)continue;
     const home=w.state==='home',tx=home?k.x:w.node.x,tz=home?k.z:w.node.z;
