@@ -129,12 +129,58 @@ function chooseEnemy(k){
     .map(o=>({o,score:Math.hypot(o.x-k.x,o.z-k.z)+o.hp*.12+o.wallLevel*1.5}))
     .sort((a,b)=>a.score-b.score)[0]?.o;
 }
+
+const PATH_CELL=4, PATH_HALF=40;
+function pathKey(ix,iz){return iz*PATH_CELL+ix;}
+function worldCell(x,z){return {ix:Math.max(0,Math.min(PATH_HALF-1,Math.floor((x+WORLD/2)/PATH_CELL))),iz:Math.max(0,Math.min(PATH_HALF-1,Math.floor((z+WORLD/2)/PATH_CELL)))};}
+function cellWorld(ix,iz){return {x:-WORLD/2+(ix+.5)*PATH_CELL,z:-WORLD/2+(iz+.5)*PATH_CELL};}
+function blockedCell(ix,iz){
+  const {x,z}=cellWorld(ix,iz),riverX=24+Math.sin(z*.025)*17;
+  const bridge=Math.abs(z+75)<8||Math.abs(z-75)<8;
+  return Math.abs(x-riverX)<5.5&&!bridge;
+}
+class MinHeap{
+  constructor(){this.a=[];}
+  push(v){const a=this.a;a.push(v);let i=a.length-1;while(i){const p=(i-1)>>1;if(a[p].f<=v.f)break;a[i]=a[p];i=p;}a[i]=v;}
+  pop(){const a=this.a;if(!a.length)return null;const root=a[0],last=a.pop();if(a.length){let i=0;while(true){let c=i*2+1;if(c>=a.length)break;if(c+1<a.length&&a[c+1].f<a[c].f)c++;if(a[c].f>=last.f)break;a[i]=a[c];i=c;}a[i]=last;}return root;}
+}
+function findPath(sx,sz,tx,tz){
+  const start=worldCell(sx,sz),goal=worldCell(tx,tz);
+  const sid=pathKey(start.ix,start.iz),gid=pathKey(goal.ix,goal.iz);
+  const open=new MinHeap(),cost=new Map([[sid,0]]),came=new Map(),closed=new Set();
+  const heuristic=(x,z)=>Math.hypot(goal.ix-x,goal.iz-z);
+  open.push({ix:start.ix,iz:start.iz,id:sid,f:heuristic(start.ix,start.iz)});
+  const dirs=[[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1]];
+  let found=false,iterations=0;
+  while(open.a.length&&iterations++<7000){
+    const cur=open.pop();if(closed.has(cur.id))continue;
+    if(cur.id===gid){found=true;break;}closed.add(cur.id);
+    for(const [dx,dz] of dirs){
+      const ix=cur.ix+dx,iz=cur.iz+dz;
+      if(ix<0||iz<0||ix>=PATH_HALF||iz>=PATH_HALF||blockedCell(ix,iz))continue;
+      if(dx&&dz&&(blockedCell(cur.ix+dx,cur.iz)||blockedCell(cur.ix,cur.iz+dz)))continue;
+      const id=pathKey(ix,iz);if(closed.has(id))continue;
+      const a=cellWorld(cur.ix,cur.iz),b=cellWorld(ix,iz);
+      const slope=Math.abs(terrainHeight(a.x,a.z)-terrainHeight(b.x,b.z));
+      const next=cost.get(cur.id)+(dx&&dz?1.414:1)+slope*.09;
+      if(next<(cost.get(id)??Infinity)){
+        cost.set(id,next);came.set(id,cur.id);
+        open.push({ix,iz,id,f:next+heuristic(ix,iz)});
+      }
+    }
+  }
+  if(!found)return [];
+  const route=[];let id=gid;
+  while(id!==sid){const iz=Math.floor(id/PATH_CELL),ix=id-iz*PATH_CELL;route.push(cellWorld(ix,iz));id=came.get(id);if(id===undefined)return [];}
+  route.reverse();route.push({x:tx,z:tz});return route;
+}
+
 function spawnArmy(k,targetKing){
   const g=new THREE.Group();
   const count=Math.min(12,k.soldiers);
   for(let i=0;i<count;i++){const u=person(k.color);u.scale.setScalar(.8);u.position.set((i%4)*1.1-.55,0,Math.floor(i/4)*1.1);g.add(u);}
   scene.add(g);g.position.set(k.x,terrainHeight(k.x,k.z),k.z);
-  armies.push({owner:k.id,target:targetKing,x:k.x,z:k.z,mesh:g,phase:'march',timer:0,count});
+  const path=findPath(k.x,k.z,targetKing.x,targetKing.z);\n  armies.push({owner:k.id,target:targetKing,x:k.x,z:k.z,mesh:g,phase:'march',timer:0,count,path,pathIndex:0});
   k.soldiers=Math.max(1,k.soldiers-count);
 }
 function createWorld(n){
@@ -213,11 +259,11 @@ function moveArmies(){
     if(!t.alive||!owner?.alive){scene.remove(a.mesh);armies.splice(armies.indexOf(a),1);continue;}
     const dx=t.x-a.x,dz=t.z-a.z,d=Math.hypot(dx,dz);
     if(a.phase==='march'&&d>10){
-      const step=Math.min(.48,d),nx=a.x+dx/d*step,nz=a.z+dz/d*step;
-      // Route around the river crossing rather than attempting to walk through it.
-      const riverX=24+Math.sin(nz*.025)*17;
-      if(Math.abs(nx-riverX)<4){a.x+=dx/d*step*.25;a.z+=dz/d*step*.25;}
-      else{a.x=nx;a.z=nz;}
+      if(!a.path.length){a.path=findPath(a.x,a.z,t.x,t.z);a.pathIndex=0;}
+      const waypoint=a.path[Math.min(a.pathIndex,a.path.length-1)]||{x:t.x,z:t.z};
+      const wx=waypoint.x-a.x,wz=waypoint.z-a.z,wd=Math.hypot(wx,wz);
+      if(wd<1.8&&a.pathIndex<a.path.length-1)a.pathIndex++;
+      else if(wd>0){const move=Math.min(.48,wd);a.x+=wx/wd*move;a.z+=wz/wd*move;}
       a.mesh.position.set(a.x,terrainHeight(a.x,a.z),a.z);
     }else{
       a.phase='siege';
