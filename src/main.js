@@ -133,30 +133,39 @@ function buildWall(k){
   if(k.wallLevel>=32)return;
   const r=19,center=terrainHeight(k.x,k.z),enemy=chooseEnemy(k);
   const policy=k.policy||{terrain:.45,pressure:.35,spacing:.2};
+  const slots=k.wallSlots??(k.wallSlots=new Set());
+  let candidates=[];
+  if(!slots.size)candidates=Array.from({length:32},(_,slot)=>slot);
+  else{
+    for(const slot of slots){
+      for(const next of [(slot+31)%32,(slot+1)%32])if(!slots.has(next)&&!candidates.includes(next))candidates.push(next);
+    }
+  }
   let best=null,bestScore=-Infinity;
-  for(let slot=0;slot<32;slot++){
-    if(k.wallSlots?.has(slot))continue;
+  for(const slot of candidates){
     const a=slot/32*Math.PI*2,lx=Math.cos(a)*r,lz=Math.sin(a)*r;
     const wx=k.x+lx,wz=k.z+lz;
-    const terrainScore=Math.max(0,Math.min(1,.5+(terrainHeight(wx,wz)-center)/90));
+    const elevation=terrainHeight(wx,wz)-center;
+    const terrainScore=Math.max(0,Math.min(1,.5+elevation/90));
+    const slopePenalty=Math.abs(terrainHeight(wx+2,wz)-terrainHeight(wx-2,wz))+Math.abs(terrainHeight(wx,wz+2)-terrainHeight(wx,wz-2));
     let pressureScore=0;
     if(enemy){
       const bearing=Math.atan2(enemy.x-k.x,enemy.z-k.z);
       const delta=Math.atan2(Math.sin(a-bearing),Math.cos(a-bearing));
       pressureScore=Math.max(0,1-Math.abs(delta)/Math.PI)*Math.max(0,1-Math.hypot(enemy.x-k.x,enemy.z-k.z)/2200);
     }
-    const left=(slot+31)%32,right=(slot+1)%32;
-    const spacingScore=(k.wallSlots?.has(left)?0:0.5)+(k.wallSlots?.has(right)?0:0.5);
-    const score=terrainScore*policy.terrain+pressureScore*policy.pressure+spacingScore*policy.spacing;
+    const score=terrainScore*policy.terrain+pressureScore*policy.pressure-slopePenalty*.012;
     if(score>bestScore){bestScore=score;best={slot,a,lx,lz};}
   }
   if(!best)return;
-  k.wallSlots??=new Set();k.wallSlots.add(best.slot);k.wallLevel++;
+  slots.add(best.slot);k.wallLevel++;
   const ground=terrainHeight(k.x+best.lx,k.z+best.lz)-center;
   const wallMat=shared.wallStone||(shared.wallStone=mat(0xc2c0b3));
-  const seg=box(k.group,3.9,3.25,1.45,wallMat,best.lx,ground+1.625,best.lz);
-  seg.rotation.y=-best.a;
-  box(k.group,.72,.65,1.62,shared.stone,best.lx,ground+3.55,best.lz);
+  // The long axis follows the circle tangent; adjacent segments overlap slightly
+  // so their ends meet even on the curved perimeter.
+  const seg=box(k.group,4.05,3.25,1.45,wallMat,best.lx,ground+1.625,best.lz);
+  seg.rotation.y=best.a-Math.PI/2;
+  box(k.group,.72,.65,1.62,shared.stone,best.lx,ground+3.55,best.lz).rotation.y=best.a-Math.PI/2;
   k.wallParts.push(seg);
 }
 function buildStructure(k,type){
@@ -196,6 +205,21 @@ function buildStructure(k,type){
   }else if(type==='house'){
     box(g,3,2.2,3,mat(0xb69b70),0,1.1,0);
     const roof=new THREE.Mesh(new THREE.ConeGeometry(2.5,1.7,4),shared.roof);roof.position.y=3;roof.rotation.y=Math.PI/4;g.add(roof);
+  }else if(type==='barracks'){
+    box(g,5.2,2.8,4.2,shared.wood,0,1.4,0);
+    const roof=new THREE.Mesh(new THREE.ConeGeometry(3.8,2.1,4),mat(0x873f35));roof.position.y=3.8;roof.rotation.y=Math.PI/4;g.add(roof);
+    box(g,.16,2.1,.16,shared.wood,-1.7,3.7,0);box(g,1.1,.65,.08,mat(0xe0b34f),-1.7,4.45,0);
+  }else if(type==='granary'){
+    const silo=new THREE.Mesh(new THREE.CylinderGeometry(2,2.2,4.5,8),mat(0xc4a66b));silo.position.y=2.4;g.add(silo);
+    const cap=new THREE.Mesh(new THREE.ConeGeometry(2.5,1.5,8),shared.roof);cap.position.y=5.4;g.add(cap);
+  }else if(type==='blacksmith'){
+    box(g,4.4,2.8,4,shared.stone,0,1.4,0);
+    const roof=new THREE.Mesh(new THREE.ConeGeometry(3.5,1.8,4),shared.roof);roof.position.y=3.7;roof.rotation.y=Math.PI/4;g.add(roof);
+    const chimney=box(g,.7,2,.7,shared.stone,1.4,4.1,-1.1);
+  }else if(type==='market'){
+    box(g,5,.35,4,shared.wood,0,1.4,0);
+    for(const x of [-2,2])for(const z of [-1.5,1.5])box(g,.18,2.8,.18,shared.wood,x,2.8,z);
+    const awning=box(g,5,.25,4,mat(0xb64e42),0,4.2,0);
   }else{
     box(g,3,3.5,3,shared.stone,0,1.75,0);
     const top=new THREE.Mesh(new THREE.ConeGeometry(2.5,1.7,4),shared.roof);top.position.y=4.3;top.rotation.y=Math.PI/4;g.add(top);
@@ -300,7 +324,7 @@ function createWorld(n){
     spots.push(p);
     const k={id:i,name:names[i%names.length],color:colors[i%colors.length],x:p.x,z:p.z,
       alive:true,wood:45,food:55,gold:35,iron:0,bronze:0,stone:0,soldiers:6,hp:100,wallLevel:0,wallSlots:new Set(),policy:{terrain:.45,pressure:.35,spacing:.2},brain:0,cool:0,
-      farms:0,houses:0,towers:0};
+      farms:0,houses:0,towers:0,barracks:0,granaries:0,blacksmiths:0,markets:0};
     kingdoms.push(k);makeSettlementAnchor(k);
     for(let j=0;j<4;j++)newWorker(k,j);
   }
@@ -329,7 +353,7 @@ function ai(k){
   k.policy.terrain/=total;k.policy.pressure/=total;k.policy.spacing/=total;
   k.lastHp=k.hp;k.learningSamples++;
   k.landRadius=Math.min(520,k.landRadius+.7);k.claimMesh.scale.set(k.landRadius,k.landRadius,1);k.claimRing.scale.set(k.landRadius,k.landRadius,1);
-  k.food=Math.max(0,k.food-.11-k.soldiers*.012);
+  k.food=Math.max(0,k.food-.11-k.soldiers*.012);\n  if(k.granaries)k.food=Math.min(180,k.food+k.granaries*.025);\n  if(k.markets)k.gold=Math.min(160,k.gold+k.markets*.035);
   if(k.food<10){const farm=k.buildings.filter(b=>b.type==='farm').length;if(k.wood>=8&&farm<3){k.wood-=8;buildStructure(k,'farm');k.farms++;event(k.name+' expands its farmland.');}k.brain+=.04;return;}
   if(k.wood<14||k.gold<8){k.brain+=.04;return;}
   if(k.buildings.length===0){k.wood-=14;k.gold-=8;buildStructure(k,'hall');event(k.name+' begins construction of its first hall.');k.brain+=.04;return;}
@@ -341,7 +365,11 @@ function ai(k){
   if(farmCount<2&&k.wood>=8){k.wood-=8;buildStructure(k,'farm');k.farms++;k.brain+=.04;return;}
   if(k.buildings.filter(b=>b.type==='house').length<2&&k.wood>=10&&k.gold>=4){k.wood-=10;k.gold-=4;buildStructure(k,'house');k.houses++;k.brain+=.04;return;}
   if(k.towers<2&&k.wood>=14&&k.gold>=8){k.wood-=14;k.gold-=8;buildStructure(k,'tower');k.towers++;k.brain+=.04;return;}
-  if(k.gold>=9&&k.food>=8&&k.soldiers<18){k.gold-=9;k.food-=8;k.soldiers+=2;k.brain+=.04;return;}
+  if(k.barracks<1&&k.wood>=18&&k.stone>=5){k.wood-=18;k.stone-=5;buildStructure(k,'barracks');k.barracks++;k.brain+=.04;return;}
+  if(k.granaries<2&&k.wood>=12&&k.stone>=4){k.wood-=12;k.stone-=4;buildStructure(k,'granary');k.granaries++;k.brain+=.04;return;}
+  if(k.blacksmiths<1&&k.wood>=14&&k.iron>=8){k.wood-=14;k.iron-=8;buildStructure(k,'blacksmith');k.blacksmiths++;k.brain+=.04;return;}
+  if(k.markets<1&&k.wood>=16&&k.gold>=6){k.wood-=16;k.gold-=6;buildStructure(k,'market');k.markets++;k.brain+=.04;return;}
+  if(k.gold>=9&&k.food>=8&&k.soldiers<(k.barracks?30:18)){k.gold-=9;k.food-=8;k.soldiers+=2;k.brain+=.04;return;}
   if(enemy&&!armyBusy&&k.soldiers>=7&&k.food>=14&&distance<2100&&k.brain>2){
     k.food-=12;spawnArmy(k,enemy);event(k.name+' dispatches troops toward '+enemy.name+'.');
   }
@@ -377,7 +405,7 @@ function moveArmies(moveDt){
       a.phase='siege';
       a.timer+=moveDt;if(a.timer>=5){a.timer=0;
         const garrison=Math.max(1,t.soldiers);
-        t.hp-=Math.max(1,a.count*.55-t.wallLevel*.22-garrison*.025);
+        t.hp-=Math.max(1,a.count*(owner.blacksmiths? .72:.55)-t.wallLevel*.22-garrison*.025);
         if(t.hp<=0){
           t.alive=false;owner.gold+=30;owner.soldiers+=Math.ceil(a.count/2);
           owner.landRadius=Math.min(700,owner.landRadius+t.landRadius*.55);owner.claimMesh.scale.set(owner.landRadius,owner.landRadius,1);owner.claimRing.scale.set(owner.landRadius,owner.landRadius,1);t.claimMesh.material.color.set(owner.color);t.claimRing.material.color.set(owner.color);t.claimMesh.material.opacity=.16;
