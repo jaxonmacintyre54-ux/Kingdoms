@@ -82,7 +82,7 @@ function makeTerrain() {
     for(const side of [-1,1]){const rail=new THREE.Mesh(new THREE.BoxGeometry(50,.25,.22),railMat);rail.position.set(0,1.05,side*2.35);bridge.add(rail);}
     scene.add(bridge);
   }
-  for(let i=0;i<1050;i++){
+  for(let i=0;i<450;i++){
     const x=(Math.random()-.5)*WORLD*.94,z=(Math.random()-.5)*WORLD*.94;if(Math.abs(x-(240+Math.sin(z*.0025)*170+Math.sin(z*.006)*45))<48)continue;
     const tree=new THREE.Group();tree.position.set(x,terrainHeight(x,z),z);
     const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.18,.28,1.5,5),shared.wood);trunk.position.y=.7;tree.add(trunk);
@@ -108,11 +108,12 @@ function person(color,isWorker=false){
   if(!isWorker){const helm=new THREE.Mesh(new THREE.ConeGeometry(.27,.38,5),mat(0x999f9b));helm.position.y=1.95;g.add(helm);}
   return g;
 }
+const resourceMaterials={food:mat(0x7fae4e),gold:mat(0xc4a64b),iron:mat(0x68747b),bronze:mat(0xb87542),stone:mat(0x999a98),animal:resourceMaterials.animal};
 function addResource(type,x,z){
   const g=new THREE.Group();g.position.set(x,terrainHeight(x,z),z);
   if(type==='wood'){for(let i=0;i<3;i++){const t=new THREE.Mesh(new THREE.ConeGeometry(4,11,6),shared.forest);t.position.set((i-1)*3,5.5,0);g.add(t);}}
   else if(type==='animals'){for(let i=0;i<3;i++){const b=new THREE.Mesh(new THREE.BoxGeometry(5,3,2.5),mat(0xd8d0b8));b.position.set((i-1)*6,2,0);g.add(b);}}
-  else{const colors={food:0x7fae4e,gold:0xc4a64b,iron:0x68747b,bronze:0xb87542,stone:0x999a98};const m=new THREE.Mesh(new THREE.DodecahedronGeometry(5),mat(colors[type]||0x7fae4e));m.position.y=3;g.add(m);}
+  else{const m=new THREE.Mesh(new THREE.DodecahedronGeometry(5),resourceMaterials[type]||resourceMaterials.food);m.position.y=3;g.add(m);}
   scene.add(g);nodes.push({type,x,z,stock:100,mesh:g});
 }
 function makeSettlementAnchor(k){
@@ -228,7 +229,7 @@ function createWorld(n){
   for(const o of [...workers,...armies])scene.remove(o.mesh);
   for(const o of nodes)scene.remove(o.mesh);
   kingdoms.length=0;workers.length=0;armies.length=0;nodes.length=0;tick=0;
-  for(let i=0;i<1900;i++){
+  for(let i=0;i<1200;i++){
     let x=(Math.random()-.5)*WORLD*.94,z=(Math.random()-.5)*WORLD*.94;
     const rx=240+Math.sin(z*.0025)*170+Math.sin(z*.006)*45;
     if(Math.abs(x-rx)<45)x+=Math.sign(x-rx||1)*65;
