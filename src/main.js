@@ -460,6 +460,9 @@ $('#kingdomCount').onchange=e=>createWorld(+e.target.value);
 $('#speed').onchange=e=>speed=+e.target.value;
 window.addEventListener('resize',resize);
 resize();createWorld(16);cameraUpdate();
+window.__KINGDOMS_STARTED=true;
+$('#statusLabel').textContent='3D ready · Simulation running';
+window.dispatchEvent(new Event('kingdoms-ready'));
 let frame=0;
 function animate(t){
   requestAnimationFrame(animate);
