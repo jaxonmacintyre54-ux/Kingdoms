@@ -65,10 +65,10 @@ function makeTerrain() {
   }
 
   // Flat water ribbon in a shallow carved visual channel.
-  const riverPositions=[],riverIndices=[],riverSteps=320,riverHalfWidth=27,waterY=-20;
+  const riverPositions=[],riverIndices=[],riverSteps=320,riverHalfWidth=27,riverWaterY=-20;
   for(let i=0;i<=riverSteps;i++){
     const z=-WORLD/2+i*WORLD/riverSteps,x=240+Math.sin(z*.0025)*170+Math.sin(z*.006)*45;
-    riverPositions.push(x-riverHalfWidth,waterY,z,x+riverHalfWidth,waterY,z);
+    riverPositions.push(x-riverHalfWidth,riverWaterY,z,x+riverHalfWidth,riverWaterY,z);
     if(i<riverSteps){const a=i*2;riverIndices.push(a,a+2,a+1,a+1,a+2,a+3);}
   }
   const riverGeo=new THREE.BufferGeometry();riverGeo.setAttribute('position',new THREE.Float32BufferAttribute(riverPositions,3));riverGeo.setIndex(riverIndices);riverGeo.computeVertexNormals();
@@ -76,7 +76,7 @@ function makeTerrain() {
   terrainGroup.add(new THREE.Mesh(riverGeo,riverMat));
   // No raised decorative bank strips: the terrain itself forms the riverbanks.
   for(const z of [-750,750]){
-    const x=240+Math.sin(z*.0025)*170+Math.sin(z*.006)*45,y=waterY+3,bridge=new THREE.Group();bridge.position.set(x,y,z);
+    const x=240+Math.sin(z*.0025)*170+Math.sin(z*.006)*45,y=riverWaterY+3,bridge=new THREE.Group();bridge.position.set(x,y,z);
     for(let i=0;i<24;i++){const plank=new THREE.Mesh(new THREE.BoxGeometry(2.2,.32,58),shared.wood);plank.position.x=(i-11.5)*2.05;bridge.add(plank);}
     const railMat=mat(0x59432e);
     for(const side of [-1,1]){const rail=new THREE.Mesh(new THREE.BoxGeometry(50,.25,.22),railMat);rail.position.set(0,1.05,side*2.35);bridge.add(rail);}
