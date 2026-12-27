@@ -517,7 +517,8 @@ function ai(k){
 
   // Strategy learning: successful raids reward measured aggression; failed raids
   // teach the kingdom to invest in troops and defence before trying again.
-  const winRate=(k.strategyMemory.wins+1)/(k.strategyMemory.wins+k.strategyMemory.losses+2);\n  const policy=think(k,enemy,threatened,winRate);
+  const winRate=(k.strategyMemory.wins+1)/(k.strategyMemory.wins+k.strategyMemory.losses+2);
+  const policy=think(k,enemy,threatened,winRate);
   if(k.strategyMemory.losses>k.strategyMemory.wins){
     k.learned.aggression=Math.max(.18,k.learned.aggression-.001);
     k.learned.defense=Math.min(1,k.learned.defense+.0015);
