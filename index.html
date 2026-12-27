@@ -20,7 +20,7 @@
   <main>
     <section class="viewport">
       <canvas id="world"></canvas>
-      <div class="hud"><span id="dayLabel">Day 1</span><span id="statusLabel">Simulation running</span></div>
+      <div class="hud"><span id="dayLabel">Day 1</span><span id="statusLabel">Loading 3D engine…</span></div>
       <div class="help">Left-drag: orbit · Right-drag: pan · Wheel: zoom · WASD: move camera</div>
     </section>
     <aside class="sidebar">
@@ -39,6 +39,29 @@
       <section class="panel"><h2>World events</h2><div id="eventLog">A new age begins…</div></section>
     </aside>
   </main>
+  <script>
+    (() => {
+      const report = (label, detail) => {
+        const status = document.getElementById('statusLabel');
+        if (!status || window.__KINGDOMS_STARTED) return;
+        status.textContent = detail ? label + ': ' + String(detail).slice(0, 150) : label;
+        status.style.background = '#542b24';
+        status.style.color = '#fff1e9';
+      };
+      window.addEventListener('error', event => {
+        report('3D startup error', event.message || event.filename || 'Script failed to load');
+      }, true);
+      window.addEventListener('unhandledrejection', event => {
+        const reason = event.reason;
+        report('3D startup error', reason && (reason.message || String(reason)) || 'Unhandled promise rejection');
+      });
+      const moduleScript = document.querySelector('script[type="module"][src]');
+      if (moduleScript) moduleScript.addEventListener('error', () => report('3D engine failed to load', 'Could not load src/main.js or its Three.js dependency'));
+      setTimeout(() => {
+        if (!window.__KINGDOMS_STARTED) report('3D engine did not start', 'Check the error above; reload after the next fix.');
+      }, 4000);
+    })();
+  </script>
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>
