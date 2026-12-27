@@ -202,7 +202,8 @@ function spawnArmy(k,targetKing){
   const count=Math.min(12,k.soldiers);
   for(let i=0;i<count;i++){const u=person(k.color);u.scale.setScalar(.8);u.position.set((i%4)*1.1-.55,0,Math.floor(i/4)*1.1);g.add(u);}
   scene.add(g);g.position.set(k.x,terrainHeight(k.x,k.z),k.z);
-  const path=findPath(k.x,k.z,targetKing.x,targetKing.z);\n  armies.push({owner:k.id,target:targetKing,x:k.x,z:k.z,mesh:g,phase:'march',timer:0,count,path,pathIndex:0});
+  const path=findPath(k.x,k.z,targetKing.x,targetKing.z);
+  armies.push({owner:k.id,target:targetKing,x:k.x,z:k.z,mesh:g,phase:'march',timer:0,count,path,pathIndex:0});
   k.soldiers=Math.max(1,k.soldiers-count);
 }
 function createWorld(n){
