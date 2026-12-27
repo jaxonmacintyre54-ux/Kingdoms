@@ -35,6 +35,7 @@ const terrainHeight = (x,z) => {
 };
 
 function makeTerrain() {
+  bridgeControls=[];
   if(terrainGroup)scene.remove(terrainGroup);
   terrainGroup=new THREE.Group();terrainSeedX=Math.random()*1800;terrainSeedZ=Math.random()*1800;
   const divisions=300,geo=new THREE.PlaneGeometry(WORLD,WORLD,divisions,divisions);
@@ -52,18 +53,7 @@ function makeTerrain() {
   geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.computeVertexNormals();
   terrainGroup.add(new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1})));
 
-  // Large raised hill domes sit above the height-mapped ground so they remain visible at every zoom.
-  const hillMat=new THREE.MeshStandardMaterial({color:0x668b4b,roughness:1});
-  const hillTops=new THREE.MeshStandardMaterial({color:0x82985b,roughness:1});
-  const hillSpots=Array.from({length:55},()=>[(Math.random()-.5)*WORLD*.92,(Math.random()-.5)*WORLD*.92,45+Math.random()*100,22+Math.random()*55]);
-  for(const [x,z,radius,height] of hillSpots){
-    const hill=new THREE.Mesh(new THREE.SphereGeometry(1,24,16),hillMat);
-    hill.scale.set(radius,height,radius);hill.position.set(x,terrainHeight(x,z)-height*.55,z);
-    terrainGroup.add(hill);
-    const crown=new THREE.Mesh(new THREE.SphereGeometry(1,20,12),hillTops);
-    crown.scale.set(radius*.73,height*.34,radius*.73);crown.position.set(x,terrainHeight(x,z)+height*.55,z);terrainGroup.add(crown);
-  }
-
+  // Terrain uses the height-mapped mesh only; no oversized decorative hill domes.
   // Flat water ribbon in a shallow carved visual channel.
   const riverPositions=[],riverIndices=[],riverSteps=320,riverHalfWidth=27,riverWaterY=-20;
   for(let i=0;i<=riverSteps;i++){
@@ -81,6 +71,10 @@ function makeTerrain() {
     const railMat=mat(0x59432e);
     for(const side of [-1,1]){const rail=new THREE.Mesh(new THREE.BoxGeometry(50,.25,.22),railMat);rail.position.set(0,1.05,side*2.35);bridge.add(rail);}
     terrainGroup.add(bridge);
+    const gate=new THREE.Group();gate.position.set(x,riverWaterY+4,z);
+    const bar=new THREE.Mesh(new THREE.BoxGeometry(3.2,.35,.55),mat(0x8b6a3d));
+    bar.position.set(-31,1.4,0);gate.add(bar);terrainGroup.add(gate);
+    bridgeControls.push({z,bar,owner:-1});
   }
   for(let i=0;i<450;i++){
     const x=(Math.random()-.5)*WORLD*.94,z=(Math.random()-.5)*WORLD*.94;if(Math.abs(x-(240+Math.sin(z*.0025)*170+Math.sin(z*.006)*45))<48)continue;
@@ -167,6 +161,22 @@ function makeSettlementAnchor(k){
   k.claimMesh=cm;k.claimRing=cr;k.landRadius=65;k.claimGeometryRadius=0;updateClaim(k,true);
   k.wallParts=[];k.buildings=[];k.wallLevel=0;k.towerLevel=0;
 }
+function removeWallToward(k,angle){
+  if(!k.wallParts?.length)return false;
+  let bestIndex=-1,bestDelta=Infinity;
+  for(let i=0;i<k.wallParts.length;i++){
+    const part=k.wallParts[i],a=part.slot/32*Math.PI*2;
+    const delta=Math.abs(Math.atan2(Math.sin(a-angle),Math.cos(a-angle)));
+    if(delta<bestDelta){bestDelta=delta;bestIndex=i;}
+  }
+  if(bestIndex<0)return false;
+  const [part]=k.wallParts.splice(bestIndex,1);
+  if(part.mesh)k.group.remove(part.mesh);else k.group.remove(part);
+  if(part.cap)k.group.remove(part.cap);
+  k.wallSlots?.delete(part.slot);k.wallLevel=Math.max(0,k.wallLevel-1);
+  event(k.name+' opens a wall section to let its settlers expand.');
+  return true;
+}
 function buildWall(k){
   if(k.wallLevel>=32)return;
   const r=43,center=terrainHeight(k.x,k.z),enemy=chooseEnemy(k);
@@ -212,7 +222,7 @@ function buildWall(k){
   seg.rotation.set(0,wallAngle,slope);
   const cap=box(k.group,1.0,.55,1.82,shared.stone,best.lx,ground+3.72,best.lz);
   cap.rotation.y=wallAngle;
-  k.wallParts.push(seg);
+  k.wallParts.push({slot:best.slot,mesh:seg,cap});
 }
 function buildStructure(k,type){
   const index=k.buildings.length,ring=Math.floor(index/8),angle=index*2.399963229728653,r=10+ring*7.2;
@@ -299,6 +309,31 @@ function worldCell(x,z){return {ix:Math.max(0,Math.min(PATH_HALF-1,Math.floor((x
 function cellWorld(ix,iz){return {x:-WORLD/2+(ix+.5)*PATH_CELL,z:-WORLD/2+(iz+.5)*PATH_CELL};}
 const riverXAt=z=>240+Math.sin(z*.0025)*170+Math.sin(z*.006)*45;
 const riverSide=(x,z)=>Math.sign(x-riverXAt(z))||1;
+const BRIDGE_ZONES=[-750,750];
+let bridgeControls=[];
+function bridgeController(z){
+  let best=null,d=Infinity;
+  for(const k of kingdoms)if(k.alive){const q=Math.hypot(k.x-riverXAt(z),k.z-z);if(q<d){d=q;best=k;}}
+  return best;
+}
+function bridgeAllows(owner,z,unitType='army'){
+  const controller=bridgeController(z);
+  if(!controller||controller.id===owner.id)return true;
+  const underThreat=armies.some(a=>a.owner!==controller.id&&a.target===controller&&a.phase!=='retreat');
+  // Bridge keepers close the crossing to rival armies when their realm is threatened.
+  if(unitType==='army')return !underThreat&&controller.hp>45;
+  // Civilian claimers may use an open bridge, but not a defended military checkpoint.
+  return !underThreat&&controller.personality?.name!=='Guardian';
+}
+function updateBridgeControls(){
+  for(const gate of bridgeControls){
+    const controller=bridgeController(gate.z);
+    gate.owner=controller?.id??-1;
+    const closed=!!controller&&armies.some(a=>a.owner!==controller.id&&a.target===controller&&a.phase!=='retreat');
+    gate.bar.rotation.z=closed?0:Math.PI/2;
+    gate.bar.material.color.set(closed?0x9c3d32:0x8b6a3d);
+  }
+}
 function makeClaimerBoat(w){
   if(w.boatMesh)return;
   const boat=new THREE.Group();
@@ -372,6 +407,7 @@ function spawnArmy(k,targetKing){
   k.soldiers=Math.max(1,k.soldiers-count);
 }
 function createWorld(n){
+  bridgeControls=[];
   for(const o of kingdoms){if(o.group)scene.remove(o.group);if(o.claimMesh)scene.remove(o.claimMesh);if(o.claimRing)scene.remove(o.claimRing);}
   for(const o of [...workers,...armies])scene.remove(o.mesh);
   for(const o of nodes)scene.remove(o.mesh);
@@ -400,6 +436,7 @@ function createWorld(n){
     kingdoms.push(k);makeSettlementAnchor(k);
     for(let j=0;j<5;j++)newWorker(k,j);
   }
+  updateBridgeControls();
   if(kingdoms.length){
     target.set(kingdoms.reduce((v,k)=>v+k.x,0)/kingdoms.length,0,kingdoms.reduce((v,k)=>v+k.z,0)/kingdoms.length);
     target.y=terrainHeight(target.x,target.z);
@@ -525,14 +562,27 @@ function moveWorkers(moveDt){
           const angle=(a/24)*Math.PI*2;
           const sector=Math.round(angle/(Math.PI*2)*72)%72;
           const localEdge=k.landRadius+(k.borderOffsets[sector]||0);
-          const x=k.x+Math.cos(angle)*(localEdge+22),z=k.z+Math.sin(angle)*(localEdge+22);
+          let x=k.x+Math.cos(angle)*(localEdge+22),z=k.z+Math.sin(angle)*(localEdge+22);
           const conflict=kingdoms.some(o=>o.alive&&o.id!==k.id&&Math.hypot(o.x-x,o.z-z)<o.landRadius+18);
-          if(!conflict)candidates.push({x,z,angle,sector,score:Math.random()});
+          if(!conflict){
+            const nearbyGold=nodes.filter(n=>n.type==='gold').reduce((best,n)=>{
+              const d=Math.hypot(n.x-x,n.z-z);
+              return d<230?Math.max(best,(230-d)/230*9):best;
+            },0);
+            const nearbyIron=nodes.filter(n=>n.type==='iron').reduce((best,n)=>{
+              const d=Math.hypot(n.x-x,n.z-z);
+              return d<180?Math.max(best,(180-d)/180*4):best;
+            },0);
+            const score=nearbyGold+nearbyIron+Math.random()*2;
+            candidates.push({x,z,angle,sector,score});
+          }
         }
         candidates.sort((a,b)=>b.score-a.score);
         const p=candidates[0];
         if(p){
           w.targetX=p.x;w.targetZ=p.z;w.route=[{x:p.x,z:p.z}];w.routeIndex=0;w.usingBoat=false;
+          const travelAngle=Math.atan2(p.z-k.z,p.x-k.x);
+          removeWallToward(k,travelAngle);
           const fromSide=riverSide(w.mesh.position.x,w.mesh.position.z),toSide=riverSide(p.x,p.z);
           if(fromSide!==toSide){
             if(k.boats>0){
@@ -545,9 +595,16 @@ function moveWorkers(moveDt){
             }else{
               const bridges=[-750,750].map(z=>({z,x:riverXAt(z)}))
                 .sort((a,b)=>Math.hypot(a.x-w.mesh.position.x,a.z-w.mesh.position.z)+Math.hypot(a.x-p.x,a.z-p.z)-Math.hypot(b.x-w.mesh.position.x,b.z-w.mesh.position.z)-Math.hypot(b.x-p.x,b.z-p.z));
-              const bridge=bridges[0],side=fromSide;
-              w.route=[{x:bridge.x+side*38,z:bridge.z},{x:bridge.x-side*38,z:bridge.z},{x:p.x,z:p.z}];
-              event(k.name+' land claimer is routing to a bridge to cross the river.');
+              const usable=bridges.filter(b=>bridgeAllows(k,b.z,'claimer'));
+              const bridge=usable[0],side=fromSide;
+              if(bridge){
+                w.route=[{x:bridge.x+side*38,z:bridge.z},{x:bridge.x-side*38,z:bridge.z},{x:p.x,z:p.z}];
+                w.bridgeZ=bridge.z;
+                event(k.name+' land claimer is routing to a guarded bridge to cross the river.');
+              }else{
+                w.targetX=k.x;w.targetZ=k.z;w.route=[{x:k.x,z:k.z}];w.state='claim-idle';
+                event(k.name+' cannot pass the guarded bridges and needs a boat.');
+              }
             }
           }
           w.state='claim-move';
@@ -564,6 +621,11 @@ function moveWorkers(moveDt){
             if(w.boatMesh)w.boatMesh.position.set(nx,-18,nz);
             addClaimTrail(k,nx,nz,w.usingBoat?1.05:1.35);
           }else if(w.route&&w.routeIndex<w.route.length-1){
+            if(w.bridgeZ!==undefined&&w.routeIndex===0&&!bridgeAllows(k,w.bridgeZ,'claimer')){
+              w.state='claim-idle';w.route=[];w.bridgeZ=undefined;
+              event(k.name+' is denied passage at a guarded bridge.');
+              continue;
+            }
             w.routeIndex++;
           }else{
             w.state='claiming';w.timer=0;
@@ -611,6 +673,15 @@ function moveArmies(moveDt){
       }
       if(!a.path.length&&a.pathRetry<=0){a.path=findPath(a.x,a.z,t.x,t.z);a.pathIndex=0;a.pathRetry=2;}else if(!a.path.length){a.pathRetry-=moveDt;}
       const waypoint=a.path[Math.min(a.pathIndex,a.path.length-1)]||{x:t.x,z:t.z};
+      const currentSide=riverSide(a.x,a.z),nextSide=riverSide(waypoint.x,waypoint.z);
+      if(currentSide!==nextSide){
+        const crossing=BRIDGE_ZONES.slice().sort((u,v)=>Math.abs(u-a.z)-Math.abs(v-a.z))[0];
+        if(!bridgeAllows(owner,crossing,'army')){
+          a.path=[];a.pathRetry=4;
+          a.x+=0;a.z+=0;
+          continue;
+        }
+      }
       const wx=waypoint.x-a.x,wz=waypoint.z-a.z,wd=Math.hypot(wx,wz);
       if(wd<1.8&&a.pathIndex<a.path.length-1)a.pathIndex++;
       else if(wd>0){const move=Math.min(11*moveDt,wd);a.x+=wx/wd*move;a.z+=wz/wd*move;a.mesh.rotation.y=Math.atan2(wx,wz);}
@@ -694,6 +765,7 @@ function updateTerritoryWar(){
 function step(){
   tick++;
   if(tick%2===0)updateTerritoryWar();
+  if(tick%4===0)updateBridgeControls();
   for(const k of kingdoms)ai(k);
   // Unit movement is updated every rendered frame for smooth motion.
   for(const n of nodes)n.stock=Math.min(100,n.stock+.012);
