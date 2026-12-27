@@ -162,7 +162,7 @@ function makeSettlementAnchor(k){
 }
 function buildWall(k){
   if(k.wallLevel>=32)return;
-  const r=19,center=terrainHeight(k.x,k.z),enemy=chooseEnemy(k);
+  const r=43,center=terrainHeight(k.x,k.z),enemy=chooseEnemy(k);
   const policy=k.policy||{terrain:.45,pressure:.35,spacing:.2};
   const slots=k.wallSlots??(k.wallSlots=new Set());
   let candidates=[];
@@ -208,7 +208,7 @@ function buildWall(k){
   k.wallParts.push(seg);
 }
 function buildStructure(k,type){
-  const index=k.buildings.length,angle=index*2.4,r=12+(index%3)*2;
+  const index=k.buildings.length,ring=Math.floor(index/8),angle=index*2.399963229728653,r=10+ring*7.2;
   const x=Math.cos(angle)*r,z=Math.sin(angle)*r;
   const anchorHeight=terrainHeight(k.x,k.z);
   const footprint=type==='hall'?3:type==='house'?2.2:2.7;
@@ -554,29 +554,50 @@ function moveArmies(moveDt){
 function updateTerritoryWar(){
   const count=72;
   for(const k of kingdoms)if(k.alive&&k.borderOffsets){
-    for(let i=0;i<count;i++)k.borderOffsets[i]*=.9995;
+    for(let i=0;i<count;i++)k.borderOffsets[i]*=.9997;
   }
   for(let i=0;i<kingdoms.length;i++)for(let j=i+1;j<kingdoms.length;j++){
     const a=kingdoms[i],b=kingdoms[j];if(!a.alive||!b.alive)continue;
     const dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz);
-    const reach=a.landRadius+b.landRadius+180;
-    if(d>reach||d<1)continue;
-    const pressureA=Math.max(.15,a.soldiers+a.wallLevel*1.5+a.towers*4);
-    const pressureB=Math.max(.15,b.soldiers+b.wallLevel*1.5+b.towers*4);
-    const balance=(pressureA-pressureB)/(pressureA+pressureB);
-    const strength=Math.max(.02,(1-d/reach)*.34);
-    const pushA=balance>=0?strength:strength*.35;
-    const pushB=balance<=0?strength:strength*.35;
+    const reach=a.landRadius+b.landRadius;
+    if(d>=reach||d<1)continue;
     const angleA=Math.atan2(dz,dx),angleB=Math.atan2(-dz,-dx);
-    for(let n=-7;n<=7;n++){
-      const spread=n/72*Math.PI*2;
-      const ia=((Math.round((angleA+spread)/(Math.PI*2)*count)%count)+count)%count;
-      const ib=((Math.round((angleB+spread)/(Math.PI*2)*count)%count)+count)%count;
-      const weight=1-Math.abs(n)/9;
-      a.borderOffsets[ia]=Math.max(-48,Math.min(48,a.borderOffsets[ia]+pushA*weight*(balance>=0?1:-.35)));
-      b.borderOffsets[ib]=Math.max(-48,Math.min(48,b.borderOffsets[ib]+pushB*weight*(balance<=0?1:-.35)));
+    const ia=((Math.round(angleA/(Math.PI*2)*count)%count)+count)%count;
+    const ib=((Math.round(angleB/(Math.PI*2)*count)%count)+count)%count;
+    a.frontierCooldowns??={};b.frontierCooldowns??={};
+    const pairKey=String(b.id),reverseKey=String(a.id);
+    const last=Math.max(a.frontierCooldowns[pairKey]||0,b.frontierCooldowns[reverseKey]||0);
+    if(tick-last<35)continue;
+    a.frontierCooldowns[pairKey]=b.frontierCooldowns[reverseKey]=tick;
+
+    // Both kingdoms now fight over every overlapping frontier. Troops, forts,
+    // towers and learned defensive skill decide the battle rather than color alone.
+    const powerA=a.soldiers+a.wallLevel*.7+a.towers*2+(a.learned?.defense||.5)*3;
+    const powerB=b.soldiers+b.wallLevel*.7+b.towers*2+(b.learned?.defense||.5)*3;
+    const scoreA=powerA*(.88+Math.random()*.24);
+    const scoreB=powerB*(.88+Math.random()*.24);
+    const winner=scoreA>=scoreB?a:b,loser=winner===a?b:a;
+    const winnerSector=winner===a?ia:ib,loserSector=winner===a?ib:ia;
+    const margin=Math.abs(scoreA-scoreB)/Math.max(1,Math.max(scoreA,scoreB));
+    const casualties=Math.max(1,Math.min(3,Math.round(1+margin*2)));
+    loser.soldiers=Math.max(0,loser.soldiers-casualties);
+    winner.soldiers=Math.max(0,winner.soldiers-(margin>.55?0:1));
+    winner.borderOffsets[winnerSector]=Math.min(65,(winner.borderOffsets[winnerSector]||0)+4+margin*3);
+    loser.borderOffsets[loserSector]=Math.max(-65,(loser.borderOffsets[loserSector]||0)-4-margin*3);
+    for(let n=-3;n<=3;n++){
+      const wi=(winnerSector+n+count)%count,li=(loserSector+n+count)%count;
+      winner.borderOffsets[wi]=Math.min(65,winner.borderOffsets[wi]+1.1);
+      loser.borderOffsets[li]=Math.max(-65,loser.borderOffsets[li]-1.1);
     }
-    a.borderDirty=b.borderDirty=true;
+    winner.borderDirty=loser.borderDirty=true;
+    winner.strategyMemory??={wins:0,losses:0,defended:0,raids:0};
+    loser.strategyMemory??={wins:0,losses:0,defended:0,raids:0};
+    winner.strategyMemory.wins++;loser.strategyMemory.losses++;
+    winner.learned.expansion=Math.min(1,(winner.learned.expansion||.5)+.012);
+    loser.learned.defense=Math.min(1,(loser.learned.defense||.5)+.012);
+    loser.learned.aggression=Math.max(.15,(loser.learned.aggression||.5)-.006);
+    updateClaim(winner,true);updateClaim(loser,true);
+    event(winner.name+' wins a frontier battle against '+loser.name+' and takes part of its land.');
   }
   for(const k of kingdoms)if(k.alive&&k.borderDirty)updateClaim(k);
 }
