@@ -22,6 +22,7 @@ const shared = {
   wood:mat(0x725239), roof:mat(0x655044), skin:mat(0xd5ad86),
   leather:mat(0x59432e), gold:mat(0xc4a64b), forest:mat(0x356b3d)
 };
+const resourceMaterials={food:mat(0x7fae4e),gold:mat(0xc4a64b),iron:mat(0x68747b),bronze:mat(0xb87542),stone:mat(0x999a98),animals:mat(0xd8d0b8)};
 const WORLD = 3200;
 let terrainSeedX=0,terrainSeedZ=0,terrainGroup=null;
 const terrainHeight = (x,z) => {
@@ -112,7 +113,6 @@ function person(color,isWorker=false){
   if(!isWorker){const helm=new THREE.Mesh(new THREE.ConeGeometry(.27,.38,5),mat(0x999f9b));helm.position.y=1.95;g.add(helm);}
   return g;
 }
-const resourceMaterials={food:mat(0x7fae4e),gold:mat(0xc4a64b),iron:mat(0x68747b),bronze:mat(0xb87542),stone:mat(0x999a98),animals:mat(0xd8d0b8)};
 function addResource(type,x,z){
   const g=new THREE.Group();g.position.set(x,terrainHeight(x,z),z);
   if(type==='wood'){for(let i=0;i<3;i++){const t=new THREE.Mesh(new THREE.ConeGeometry(4,11,6),shared.forest);t.position.set((i-1)*3,5.5,0);g.add(t);}}
