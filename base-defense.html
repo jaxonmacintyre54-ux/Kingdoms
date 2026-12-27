@@ -166,6 +166,7 @@ function update(dt){
  if(running&&!paused&&!gameOver){spawnClock-=dt;if(spawnClock<=0&&enemies.length===0){if(currentWave)learnFromBattle();launchWave();spawnClock=3;}if(hp<=0){hp=0;gameOver=true;running=false;learnFromBattle();addLog('Your base has fallen. The AI saved its successful attack pattern.');}}
  ui();
 }
+let last=0,acc=0;
 function animate(t){requestAnimationFrame(animate);const dt=Math.min(.04,(t-(last||t))/1000);last=t;if(running&&!paused&&!gameOver){if(simSpeed===1000){for(let i=0;i<40;i++)update(.5);}else{acc+=dt*simSpeed;let steps=0;while(acc>=.05&&steps<120){update(.05);acc-=.05;steps++;}}}controls.update();renderer.render(scene,camera);}
 function resize(){const w=canvas.clientWidth,h=canvas.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
 window.addEventListener('resize',resize);
