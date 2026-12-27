@@ -225,8 +225,9 @@ function buildWall(k){
   k.wallParts.push({slot:best.slot,mesh:seg,cap});
 }
 function buildStructure(k,type,anchorX=k.x,anchorZ=k.z){
-  const index=k.buildings.length,ring=Math.floor(index/8),angle=index*2.399963229728653,r=10+ring*7.2;
-  const x=anchorX-k.x+Math.cos(angle)*r,z=anchorZ-k.z+Math.sin(angle)*r;
+  const isOutpost=Math.hypot(anchorX-k.x,anchorZ-k.z)>1;
+  const index=isOutpost?0:k.buildings.length,ring=Math.floor(index/8),angle=index*2.399963229728653,r=10+ring*7.2;
+  const x=anchorX-k.x+(isOutpost?0:Math.cos(angle)*r),z=anchorZ-k.z+(isOutpost?0:Math.sin(angle)*r);
   const anchorHeight=terrainHeight(anchorX,anchorZ);
   const footprint=type==='hall'?3:type==='house'?2.2:2.7;
   const baseHeight=Math.max(
