@@ -38,8 +38,8 @@ function makeTerrain() {
   // A winding river creates a natural barrier and a clear landmark.
   const points = [];
   for(let i=0;i<=50;i++){const z=-WORLD/2+i*WORLD/50;points.push(new THREE.Vector3(24+Math.sin(z*.025)*17, terrainHeight(24,z)+.05, z));}
-  const riverGeo = new THREE.BufferGeometry().setFromPoints(points);
-  const river = new THREE.Mesh(new THREE.TubeGeometry(riverGeo, 100, 2.6, 5, false), mat(0x477f9a));
+  const riverPath = new THREE.CatmullRomCurve3(points);
+  const river = new THREE.Mesh(new THREE.TubeGeometry(riverPath, 100, 2.6, 5, false), mat(0x477f9a));
   scene.add(river);
   // Small hills and wooded patches add visual terrain cues.
   for(let i=0;i<65;i++){
