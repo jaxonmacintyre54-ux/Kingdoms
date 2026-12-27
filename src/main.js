@@ -24,10 +24,10 @@ const shared = {
 };
 const WORLD = 320;
 const terrainHeight = (x,z) =>
-  Math.sin(x*.026)*5.5 + Math.cos(z*.023)*4.2 +
-  Math.sin((x+z)*.018)*5.2 +
-  Math.cos(Math.hypot(x-48,z+28)*.025)*8.5 +
-  Math.sin(Math.hypot(x+82,z-62)*.032)*4.5;
+  Math.sin(x*.026)*8 + Math.cos(z*.023)*6 +
+  Math.sin((x+z)*.018)*8 +
+  Math.cos(Math.hypot(x-48,z+28)*.025)*13 +
+  Math.sin(Math.hypot(x+82,z-62)*.032)*8;
 
 function makeTerrain() {
   const divisions=150,geo=new THREE.PlaneGeometry(WORLD,WORLD,divisions,divisions);
@@ -42,23 +42,38 @@ function makeTerrain() {
   geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.computeVertexNormals();
   scene.add(new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1})));
 
-  // Broad water ribbon and sandy banks make the river unmistakable from the camera.
-  const pts=[];for(let i=0;i<=100;i++){const z=-WORLD/2+i*WORLD/100;pts.push(new THREE.Vector3(24+Math.sin(z*.025)*17,0,z));}
-  const curve=new THREE.CatmullRomCurve3(pts),waterVerts=[],waterIdx=[],bankVerts=[],bankIdx=[],segments=240;
-  for(let i=0;i<=segments;i++){
-    const t=i/segments,pt=curve.getPointAt(t),tan=curve.getTangentAt(t),len=Math.hypot(tan.x,tan.z)||1;
-    const nx=-tan.z/len,nz=tan.x/len,y=terrainHeight(pt.x,pt.z)+.48;
-    for(const side of [-1,1]){
-      waterVerts.push(pt.x+nx*side*4.8,y,pt.z+nz*side*4.8);
-      bankVerts.push(pt.x+nx*side*6.2,y-.16,pt.z+nz*side*6.2);
-    }
-    if(i<segments){const a=i*2,b=a+1,c=a+2,d=a+3;waterIdx.push(a,c,b,b,c,d);bankIdx.push(a,c,b,b,c,d);}
+  // Large raised hill domes sit above the height-mapped ground so they remain visible at every zoom.
+  const hillMat=new THREE.MeshStandardMaterial({color:0x668b4b,roughness:1});
+  const hillTops=new THREE.MeshStandardMaterial({color:0x82985b,roughness:1});
+  const hillSpots=[[-105,-95,24,15],[-65,5,27,17],[5,-112,30,18],[88,-82,25,15],[112,20,28,17],[-100,105,30,18],[-15,95,25,15],[72,112,31,19],[5,12,22,13]];
+  for(const [x,z,radius,height] of hillSpots){
+    const hill=new THREE.Mesh(new THREE.SphereGeometry(1,24,16),hillMat);
+    hill.scale.set(radius,height,radius);hill.position.set(x,terrainHeight(x,z)-height*.55,z);
+    scene.add(hill);
+    const crown=new THREE.Mesh(new THREE.SphereGeometry(1,20,12),hillTops);
+    crown.scale.set(radius*.73,height*.34,radius*.73);crown.position.set(x,terrainHeight(x,z)+height*.55,z);scene.add(crown);
   }
-  const wg=new THREE.BufferGeometry();wg.setAttribute('position',new THREE.Float32BufferAttribute(waterVerts,3));wg.setIndex(waterIdx);wg.computeVertexNormals();
-  scene.add(new THREE.Mesh(wg,new THREE.MeshStandardMaterial({color:0x287fa8,roughness:.25,metalness:.08,side:THREE.DoubleSide})));
-  const bg=new THREE.BufferGeometry();bg.setAttribute('position',new THREE.Float32BufferAttribute(bankVerts,3));bg.setIndex(bankIdx);bg.computeVertexNormals();
-  scene.add(new THREE.Mesh(bg,new THREE.MeshStandardMaterial({color:0xb5a06c,side:THREE.DoubleSide,roughness:1})));
 
+  // A thick raised blue river tube guarantees a clearly visible river above the terrain.
+  const riverPoints=[];
+  for(let i=0;i<=80;i++){
+    const z=-WORLD/2+i*WORLD/80,x=24+Math.sin(z*.025)*17;
+    riverPoints.push(new THREE.Vector3(x,terrainHeight(x,z)+1.8,z));
+  }
+  const riverCurve=new THREE.CatmullRomCurve3(riverPoints);
+  const riverMat=new THREE.MeshStandardMaterial({color:0x168fd0,roughness:.22,metalness:.12});
+  const river=new THREE.Mesh(new THREE.TubeGeometry(riverCurve,240,5.2,10,false),riverMat);
+  scene.add(river);
+  const bankMat=mat(0xc1a36a);
+  for(const side of [-1,1]){
+    const bankPoints=[];
+    for(let i=0;i<=80;i++){
+      const z=-WORLD/2+i*WORLD/80,x=24+Math.sin(z*.025)*17+side*6.2;
+      bankPoints.push(new THREE.Vector3(x,terrainHeight(x,z)+.8,z));
+    }
+    const bank=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(bankPoints),200,.85,5,false),bankMat);
+    scene.add(bank);
+  }
   for(const z of [-75,75]){
     const x=24+Math.sin(z*.025)*17,y=terrainHeight(x,z)+.72,bridge=new THREE.Group();bridge.position.set(x,y,z);
     for(let i=0;i<7;i++){const plank=new THREE.Mesh(new THREE.BoxGeometry(2.2,.32,5.2),shared.wood);plank.position.x=(i-3)*2.05;bridge.add(plank);}
