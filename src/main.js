@@ -224,16 +224,16 @@ function buildWall(k){
   cap.rotation.y=wallAngle;
   k.wallParts.push({slot:best.slot,mesh:seg,cap});
 }
-function buildStructure(k,type){
+function buildStructure(k,type,anchorX=k.x,anchorZ=k.z){
   const index=k.buildings.length,ring=Math.floor(index/8),angle=index*2.399963229728653,r=10+ring*7.2;
-  const x=Math.cos(angle)*r,z=Math.sin(angle)*r;
-  const anchorHeight=terrainHeight(k.x,k.z);
+  const x=anchorX-k.x+Math.cos(angle)*r,z=anchorZ-k.z+Math.sin(angle)*r;
+  const anchorHeight=terrainHeight(anchorX,anchorZ);
   const footprint=type==='hall'?3:type==='house'?2.2:2.7;
   const baseHeight=Math.max(
-    terrainHeight(k.x+x-footprint,k.z+z-footprint),
-    terrainHeight(k.x+x+footprint,k.z+z-footprint),
-    terrainHeight(k.x+x-footprint,k.z+z+footprint),
-    terrainHeight(k.x+x+footprint,k.z+z+footprint)
+    terrainHeight(anchorX+x-footprint,k.z+z-footprint),
+    terrainHeight(anchorX+x+footprint,k.z+z-footprint),
+    terrainHeight(anchorX+x-footprint,k.z+z+footprint),
+    terrainHeight(anchorX+x+footprint,k.z+z+footprint)
   );
   const g=new THREE.Group();g.position.set(x,baseHeight-anchorHeight+.18,z);k.group.add(g);
   // A solid plinth lifts buildings clear of uneven ground instead of letting walls sink into hills.
@@ -249,14 +249,14 @@ function buildStructure(k,type){
     const pp=patch.attributes.position;
     for(let v=0;v<pp.count;v++){
       const lx=pp.getX(v),lz=pp.getZ(v);
-      pp.setY(v,terrainHeight(k.x+x+lx,k.z+z+lz)-baseHeight+.22);
+      pp.setY(v,terrainHeight(anchorX+x+lx,k.z+z+lz)-baseHeight+.22);
     }
     patch.computeVertexNormals();g.add(new THREE.Mesh(patch,soil));
     for(let i=0;i<4;i++){
       const rx=-1.8+i*1.2,rz=0;
-      const rowY=terrainHeight(k.x+x+rx,k.z+z+rz)-baseHeight+.42;
+      const rowY=terrainHeight(anchorX+x+rx,k.z+z+rz)-baseHeight+.42;
       const row=box(g,.22,.25,3.5,crop,rx,rowY,rz);
-      row.rotation.z=-(terrainHeight(k.x+x+rx+.5,k.z+z)-terrainHeight(k.x+x+rx-.5,k.z+z))*.08;
+      row.rotation.z=-(terrainHeight(anchorX+x+rx+.5,k.z+z)-terrainHeight(anchorX+x+rx-.5,k.z+z))*.08;
     }
   }else if(type==='house'){
     box(g,3,2.2,3,mat(0xb69b70),0,1.1,0);
@@ -639,6 +639,17 @@ function moveWorkers(moveDt){
           k.learned.expansion=Math.min(1,(k.learned.expansion||.5)+.003);
           k.borderDirty=true;updateClaim(k,true);
           event(k.name+' expands its frontier along the land claimer route.');
+          // Establish a real foothold on newly claimed ground instead of leaving it empty.
+          k.outposts??=0;
+          if(k.outposts<6&&k.wood>=12&&k.gold>=3){
+            k.wood-=10;k.gold-=3;
+            buildStructure(k,'house',w.mesh.position.x,w.mesh.position.z);
+            k.outposts++;
+            event(k.name+' establishes an outpost in its newly claimed territory.');
+          }
+          if(k.outposts%2===0&&k.outposts>0&&k.wood>=9){
+            k.wood-=9;buildStructure(k,'farm',w.mesh.position.x+9,w.mesh.position.z+7);
+          }
           if(w.boatMesh){scene.remove(w.boatMesh);w.boatMesh=null;}
           w.usingBoat=false;w.state='claim-idle';
         }
