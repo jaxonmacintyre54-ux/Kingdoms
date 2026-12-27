@@ -276,7 +276,7 @@ function nearest(k,type){
 function newWorker(k,i){
   const mesh=person(k.color,true);mesh.scale.setScalar(.72);
   mesh.position.set(k.x,terrainHeight(k.x,k.z),k.z);scene.add(mesh);
-  workers.push({owner:k.id,mesh,node:null,state:'idle',kind:['wood','food','gold'][i%3],timer:0});
+  workers.push({owner:k.id,mesh,node:null,state:'idle',kind:['wood','food','gold','stone'][i%4],timer:0});
 }
 function chooseEnemy(k){
   return kingdoms.filter(o=>o.alive&&o.id!==k.id)
