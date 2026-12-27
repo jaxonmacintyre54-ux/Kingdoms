@@ -126,20 +126,46 @@ function nearestTroop(e){return troops.filter(t=>Math.hypot(t.x-e.x,t.z-e.z)<e.r
 function shoot(a,b,enemy=false){const from=new THREE.Vector3(a.x,3,a.z),to=new THREE.Vector3(b.x,3,b.z),d=new THREE.Vector3().subVectors(to,from);const mesh=new THREE.Mesh(new THREE.SphereGeometry(.85,5,5),mat(enemy?0xff8065:0x9cf3cf));mesh.position.copy(from);scene.add(mesh);projectiles.push({mesh,from,to,life:.25,target:b,damage:a.damage,enemy});}
 function hitTarget(e,t,dt){if(e.cool>0)return;e.cool=e.type==='brute'?1.1:.85;shoot(e,t,true);}
 function update(dt){
- elapsed+=dt;for(const t of [...troops]){t.cool-=dt;const target=enemies.filter(e=>Math.hypot(e.x-t.x,e.z-t.z)<t.range).sort((a,b)=>Math.hypot(a.x-t.x,a.z-t.z)-Math.hypot(b.x-t.x,b.z-t.z))[0];if(target){if(t.cool<=0){t.cool=t.rate;shoot(t,target,false);}}else{const dBase=Math.hypot(t.x,t.z+190);if(dBase<=t.range){if(t.cool<=0){t.cool=t.rate;shoot(t,{x:0,z:-190},false);projectiles[projectiles.length-1].baseTarget=true;}}else{if(t.repath<=0||!t.path){t.path=findPath(t.x,t.z,0,-190);t.pathAt=0;t.repath=2;}t.repath-=dt;const p=t.path?.[Math.min(t.pathAt,t.path.length-1)];if(p){const dx=p.x-t.x,dz=p.z-t.z,d=Math.hypot(dx,dz);if(d<2)t.pathAt++;else{t.x+=dx/d*13*dt*10;t.z+=dz/d*13*dt*10;t.mesh.position.set(t.x,0,t.z);t.mesh.rotation.y=Math.atan2(dx,dz);}}}}}}
- for(const e of [...enemies]){e.cool-=dt;const target=nearestTroop(e);if(target){hitTarget(e,target,dt);continue;}
- const wall=walls.find(w=>w.hp>0&&w.cells.some(c=>Math.hypot(c.x*10-e.x,c.z*10-e.z)<10));if(wall){if(e.cool<=0){e.cool=1;wall.hp-=e.damage;if(wall.hp<=0){scene.remove(wall.mesh);walls.splice(walls.indexOf(wall),1);addLog('Enemy breached one of your wall sections. The AI records the breakthrough.');}}continue;}
- if(e.repath<=0||!e.path){e.path=findPath(e.x,e.z,0,155);e.pathAt=0;e.repath=2.2;}
- e.repath-=dt;let p=e.path?.[Math.min(e.pathAt,e.path.length-1)];
- if(p){let dx=p.x-e.x,dz=p.z-e.z,d=Math.hypot(dx,dz);if(d<2)e.pathAt++;else{e.x+=dx/d*e.speed*dt*10;e.z+=dz/d*e.speed*dt*10;e.mesh.position.set(e.x,0,e.z);e.mesh.rotation.y=Math.atan2(dx,dz);}}
- else{e.z+=e.speed*dt*7;}
- if(Math.hypot(e.x,e.z-155)<23&&e.cool<=0){e.cool=1.1;hp-=e.damage*.42;}}
- for(const p of projectiles){p.life-=dt;let t=1-p.life/.25;p.mesh.position.lerpVectors(p.from,p.to,clamp(t,0,1));if(p.life<=0){if(p.baseTarget&&!p.enemy){enemyHp=Math.max(0,enemyHp-p.damage);if(enemyHp<=0){gameOver=true;running=false;addLog('Victory! Your troops destroyed the enemy base.');}}else if(p.target&&((p.enemy&&troops.includes(p.target))||(!p.enemy&&enemies.includes(p.target)))){p.target.hp-=p.damage;if(p.target.hp<=0){if(p.enemy){scene.remove(p.target.mesh);troops.splice(troops.indexOf(p.target),1);playerTroopLosses++;}else{scene.remove(p.target.mesh);enemies.splice(enemies.indexOf(p.target),1);gold+=8;}}}scene.remove(p.mesh);}}
+ elapsed+=dt;
+ for(const t of [...troops]){
+  t.cool-=dt;
+  const target=enemies.filter(e=>Math.hypot(e.x-t.x,e.z-t.z)<t.range).sort((a,b)=>Math.hypot(a.x-t.x,a.z-t.z)-Math.hypot(b.x-t.x,b.z-t.z))[0];
+  if(target){if(t.cool<=0){t.cool=t.rate;shoot(t,target,false);}}
+  else{
+   const dBase=Math.hypot(t.x,t.z+190);
+   if(dBase<=t.range){if(t.cool<=0){t.cool=t.rate;shoot(t,{x:0,z:-190},false);projectiles[projectiles.length-1].baseTarget=true;}}
+   else{
+    if(t.repath<=0||!t.path){t.path=findPath(t.x,t.z,0,-190);t.pathAt=0;t.repath=2;}
+    t.repath-=dt;const p=t.path?.[Math.min(t.pathAt,t.path.length-1)];
+    if(p){const dx=p.x-t.x,dz=p.z-t.z,d=Math.hypot(dx,dz);if(d<2)t.pathAt++;else{t.x+=dx/d*13*dt*10;t.z+=dz/d*13*dt*10;t.mesh.position.set(t.x,0,t.z);t.mesh.rotation.y=Math.atan2(dx,dz);}}
+   }
+  }
+ }
+ for(const e of [...enemies]){
+  e.cool-=dt;const target=nearestTroop(e);if(target){hitTarget(e,target,dt);continue;}
+  const wall=walls.find(w=>w.hp>0&&w.cells.some(c=>Math.hypot(c.x*10-e.x,c.z*10-e.z)<10));
+  if(wall){if(e.cool<=0){e.cool=1;wall.hp-=e.damage;if(wall.hp<=0){scene.remove(wall.mesh);walls.splice(walls.indexOf(wall),1);addLog('Enemy breached one of your wall sections. The AI records the breakthrough.');}}continue;}
+  if(e.repath<=0||!e.path){e.path=findPath(e.x,e.z,0,155);e.pathAt=0;e.repath=2.2;}
+  e.repath-=dt;const p=e.path?.[Math.min(e.pathAt,e.path.length-1)];
+  if(p){const dx=p.x-e.x,dz=p.z-e.z,d=Math.hypot(dx,dz);if(d<2)e.pathAt++;else{e.x+=dx/d*e.speed*dt*10;e.z+=dz/d*e.speed*dt*10;e.mesh.position.set(e.x,0,e.z);e.mesh.rotation.y=Math.atan2(dx,dz);}}
+  else{e.z+=e.speed*dt*7;}
+  if(Math.hypot(e.x,e.z-155)<23&&e.cool<=0){e.cool=1.1;hp-=e.damage*.42;}
+ }
+ for(const p of projectiles){
+  p.life-=dt;const progress=1-p.life/.25;p.mesh.position.lerpVectors(p.from,p.to,clamp(progress,0,1));
+  if(p.life<=0){
+   if(p.baseTarget&&!p.enemy){enemyHp=Math.max(0,enemyHp-p.damage);if(enemyHp<=0){gameOver=true;running=false;addLog('Victory! Your troops destroyed the enemy base.');}}
+   else if(p.target&&((p.enemy&&troops.includes(p.target))||(!p.enemy&&enemies.includes(p.target)))){
+    p.target.hp-=p.damage;if(p.target.hp<=0){if(p.enemy){scene.remove(p.target.mesh);troops.splice(troops.indexOf(p.target),1);playerTroopLosses++;}else{scene.remove(p.target.mesh);enemies.splice(enemies.indexOf(p.target),1);gold+=8;}}
+   }
+   scene.remove(p.mesh);
+  }
+ }
  for(let i=projectiles.length-1;i>=0;i--)if(projectiles[i].life<=0)projectiles.splice(i,1);
  if(running&&!paused&&!gameOver){spawnClock-=dt;if(spawnClock<=0&&enemies.length===0){if(currentWave)learnFromBattle();launchWave();spawnClock=3;}if(hp<=0){hp=0;gameOver=true;running=false;learnFromBattle();addLog('Your base has fallen. The AI saved its successful attack pattern.');}}
  ui();
 }
-let last=0,acc=0;function animate(t){requestAnimationFrame(animate);const dt=Math.min(.04,(t-(last||t))/1000);last=t;if(running&&!paused&&!gameOver){acc+=dt*simSpeed;while(acc>=.05){update(.05);acc-=.05;}}controls.update();renderer.render(scene,camera);}
+function animate(t){requestAnimationFrame(animate);const dt=Math.min(.04,(t-(last||t))/1000);last=t;if(running&&!paused&&!gameOver){acc+=dt*simSpeed;while(acc>=.05){update(.05);acc-=.05;}}controls.update();renderer.render(scene,camera);}
 function resize(){const w=canvas.clientWidth,h=canvas.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
 window.addEventListener('resize',resize);
 function getPoint(e){const r=canvas.getBoundingClientRect();pointer.x=(e.clientX-r.left)/r.width*2-1;pointer.y=-(e.clientY-r.top)/r.height*2+1;raycaster.setFromCamera(pointer,camera);const p=new THREE.Vector3();return raycaster.ray.intersectPlane(groundPlane,p)?{x:p.x,z:p.z}:null;}
