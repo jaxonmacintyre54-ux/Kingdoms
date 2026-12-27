@@ -42,7 +42,7 @@ function makeTerrain() {
   const p=geo.attributes.position,colors=[];
   const low=new THREE.Color(0x456d3c),high=new THREE.Color(0x82905a),ridge=new THREE.Color(0xaaa58a);
   for(let i=0;i<p.count;i++){
-    const x=p.getX(i),z=p.getZ(i),h=terrainHeight(x,z);p.setY(i,h-.35);
+    const x=p.getX(i),z=p.getZ(i),riverX=240+Math.sin(z*.0025)*170+Math.sin(z*.006)*45,riverDistance=Math.abs(x-riverX),channel=Math.max(0,1-riverDistance/38),carvedHeight=terrainHeight(x,z)-channel*130,h=carvedHeight;p.setY(i,h-.35);
     const c=h>11?high.clone().lerp(ridge,Math.min(.7,(h-11)/12)):low.clone().lerp(high,Math.max(0,h+2)/15);
     colors.push(c.r,c.g,c.b);
   }
@@ -62,7 +62,7 @@ function makeTerrain() {
   }
 
   // Flat water ribbon in a shallow carved visual channel.
-  const riverPositions=[],riverIndices=[],riverSteps=320,riverHalfWidth=27,waterY=-18;
+  const riverPositions=[],riverIndices=[],riverSteps=320,riverHalfWidth=27,waterY=-20;
   for(let i=0;i<=riverSteps;i++){
     const z=-WORLD/2+i*WORLD/riverSteps,x=240+Math.sin(z*.0025)*170+Math.sin(z*.006)*45;
     riverPositions.push(x-riverHalfWidth,waterY,z,x+riverHalfWidth,waterY,z);
@@ -83,7 +83,7 @@ function makeTerrain() {
     terrainGroup.add(new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:0xc1a36a,side:THREE.DoubleSide})));
   }
   for(const z of [-750,750]){
-    const x=240+Math.sin(z*.0025)*170+Math.sin(z*.006)*45,y=terrainHeight(x,z)+28,bridge=new THREE.Group();bridge.position.set(x,y,z);
+    const x=240+Math.sin(z*.0025)*170+Math.sin(z*.006)*45,y=waterY+3,bridge=new THREE.Group();bridge.position.set(x,y,z);
     for(let i=0;i<24;i++){const plank=new THREE.Mesh(new THREE.BoxGeometry(2.2,.32,58),shared.wood);plank.position.x=(i-11.5)*2.05;bridge.add(plank);}
     const railMat=mat(0x59432e);
     for(const side of [-1,1]){const rail=new THREE.Mesh(new THREE.BoxGeometry(50,.25,.22),railMat);rail.position.set(0,1.05,side*2.35);bridge.add(rail);}
@@ -128,7 +128,7 @@ function makeClaimGeometry(k,radius,ring=false){
     const t=j/radial,rr=ring?.985+.015*t:t;
     for(let i=0;i<=segments;i++){
       const a=i/segments*Math.PI*2,nx=Math.cos(a)*rr,nz=Math.sin(a)*rr;
-      positions.push(nx,nz,terrainHeight(k.x+nx*radius,k.z+nz*radius)-terrainHeight(k.x,k.z)+.85);
+      positions.push(nx,-nz,terrainHeight(k.x+nx*radius,k.z+nz*radius)-terrainHeight(k.x,k.z)+.85);
     }
   }
   for(let j=0;j<radial;j++)for(let i=0;i<segments;i++){
