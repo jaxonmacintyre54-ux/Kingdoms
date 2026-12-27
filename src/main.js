@@ -131,14 +131,32 @@ function makeSettlementAnchor(k){
 }
 function buildWall(k){
   if(k.wallLevel>=32)return;
-  const i=k.wallLevel++,a=i/32*Math.PI*2,r=19;
-  const lx=Math.cos(a)*r,lz=Math.sin(a)*r;
-  const ground=terrainHeight(k.x+lx,k.z+lz)-terrainHeight(k.x,k.z);
+  const r=19,center=terrainHeight(k.x,k.z),enemy=chooseEnemy(k);
+  const policy=k.policy||{terrain:.45,pressure:.35,spacing:.2};
+  let best=null,bestScore=-Infinity;
+  for(let slot=0;slot<32;slot++){
+    if(k.wallSlots?.has(slot))continue;
+    const a=slot/32*Math.PI*2,lx=Math.cos(a)*r,lz=Math.sin(a)*r;
+    const wx=k.x+lx,wz=k.z+lz;
+    const terrainScore=Math.max(0,Math.min(1,.5+(terrainHeight(wx,wz)-center)/90));
+    let pressureScore=0;
+    if(enemy){
+      const bearing=Math.atan2(enemy.x-k.x,enemy.z-k.z);
+      const delta=Math.atan2(Math.sin(a-bearing),Math.cos(a-bearing));
+      pressureScore=Math.max(0,1-Math.abs(delta)/Math.PI)*Math.max(0,1-Math.hypot(enemy.x-k.x,enemy.z-k.z)/2200);
+    }
+    const left=(slot+31)%32,right=(slot+1)%32;
+    const spacingScore=(k.wallSlots?.has(left)?0:0.5)+(k.wallSlots?.has(right)?0:0.5);
+    const score=terrainScore*policy.terrain+pressureScore*policy.pressure+spacingScore*policy.spacing;
+    if(score>bestScore){bestScore=score;best={slot,a,lx,lz};}
+  }
+  if(!best)return;
+  k.wallSlots??=new Set();k.wallSlots.add(best.slot);k.wallLevel++;
+  const ground=terrainHeight(k.x+best.lx,k.z+best.lz)-center;
   const wallMat=shared.wallStone||(shared.wallStone=mat(0xc2c0b3));
-  const seg=box(k.group,3.9,3.25,1.45,wallMat,lx,ground+1.625,lz);
-  seg.rotation.y=-a;
-  // Raised capstones make the defensive ring readable from the camera.
-  box(k.group,.72,.65,1.62,shared.stone,lx,ground+3.55,lz);
+  const seg=box(k.group,3.9,3.25,1.45,wallMat,best.lx,ground+1.625,best.lz);
+  seg.rotation.y=-best.a;
+  box(k.group,.72,.65,1.62,shared.stone,best.lx,ground+3.55,best.lz);
   k.wallParts.push(seg);
 }
 function buildStructure(k,type){
@@ -281,7 +299,7 @@ function createWorld(n){
     while(tries<250&&(spots.some(q=>Math.hypot(q.x-p.x,q.z-p.z)<260)||nearRiver(p)));
     spots.push(p);
     const k={id:i,name:names[i%names.length],color:colors[i%colors.length],x:p.x,z:p.z,
-      alive:true,wood:45,food:55,gold:35,iron:0,bronze:0,stone:0,soldiers:6,hp:100,wallLevel:0,brain:0,cool:0,
+      alive:true,wood:45,food:55,gold:35,iron:0,bronze:0,stone:0,soldiers:6,hp:100,wallLevel:0,wallSlots:new Set(),policy:{terrain:.45,pressure:.35,spacing:.2},brain:0,cool:0,
       farms:0,houses:0,towers:0};
     kingdoms.push(k);makeSettlementAnchor(k);
     for(let j=0;j<4;j++)newWorker(k,j);
@@ -302,23 +320,31 @@ function event(message){
 // then the AI invests in defence, population and a force sized for its target.
 function ai(k){
   if(!k.alive||k.cool-->0)return;k.cool=2;
+  k.policy??={terrain:.45,pressure:.35,spacing:.2};
+  k.lastHp??=k.hp;k.learningSamples??=0;
+  if(k.hp<k.lastHp-.1)k.policy.pressure=Math.min(.7,k.policy.pressure+.025);
+  else if(k.hp>=k.lastHp&&k.wallLevel>0)k.policy.terrain=Math.min(.7,k.policy.terrain+.006);
+  if(k.food<22)k.policy.spacing=Math.max(.08,k.policy.spacing-.012);
+  const total=k.policy.terrain+k.policy.pressure+k.policy.spacing;
+  k.policy.terrain/=total;k.policy.pressure/=total;k.policy.spacing/=total;
+  k.lastHp=k.hp;k.learningSamples++;
   k.landRadius=Math.min(520,k.landRadius+.7);k.claimMesh.scale.set(k.landRadius,k.landRadius,1);k.claimRing.scale.set(k.landRadius,k.landRadius,1);
   k.food=Math.max(0,k.food-.11-k.soldiers*.012);
-  if(k.food<10){const farm=k.buildings.filter(b=>b.type==='farm').length;if(k.wood>=8&&farm<3){k.wood-=8;buildStructure(k,'farm');k.farms++;event(k.name+' expands its farmland.');}return;}
-  if(k.wood<14||k.gold<8)return;
-  if(k.buildings.length===0){k.wood-=14;k.gold-=8;buildStructure(k,'hall');event(k.name+' begins construction of its first hall.');return;}
+  if(k.food<10){const farm=k.buildings.filter(b=>b.type==='farm').length;if(k.wood>=8&&farm<3){k.wood-=8;buildStructure(k,'farm');k.farms++;event(k.name+' expands its farmland.');}k.brain+=.04;return;}
+  if(k.wood<14||k.gold<8){k.brain+=.04;return;}
+  if(k.buildings.length===0){k.wood-=14;k.gold-=8;buildStructure(k,'hall');event(k.name+' begins construction of its first hall.');k.brain+=.04;return;}
   const enemy=chooseEnemy(k),distance=enemy?Math.hypot(enemy.x-k.x,enemy.z-k.z):999;
   const armyBusy=armies.some(a=>a.owner===k.id);
-  if(k.wallLevel<32&&k.wood>=12&&(k.hp<100||k.brain>1.2)){k.wood-=12;buildWall(k);return;}
-  if(k.buildings.filter(b=>b.type==='farm').length<2&&k.wood>=8){k.wood-=8;buildStructure(k,'farm');k.farms++;return;}
-  if(k.buildings.filter(b=>b.type==='house').length<2&&k.wood>=10&&k.gold>=4){k.wood-=10;k.gold-=4;buildStructure(k,'house');k.houses++;return;}
-  if(k.towers<2&&k.wood>=14&&k.gold>=8){k.wood-=14;k.gold-=8;buildStructure(k,'tower');k.towers++;return;}
-  if(k.gold>=9&&k.food>=8&&k.soldiers<18){k.gold-=9;k.food-=8;k.soldiers+=2;return;}
+  const farmCount=k.buildings.filter(b=>b.type==='farm').length;
+  const wallUrgency=k.hp<100||k.brain>1.2||(enemy&&distance<900);
+  if(k.wallLevel<32&&k.wood>=12&&wallUrgency){k.wood-=12;buildWall(k);k.brain+=.04;return;}
+  if(farmCount<2&&k.wood>=8){k.wood-=8;buildStructure(k,'farm');k.farms++;k.brain+=.04;return;}
+  if(k.buildings.filter(b=>b.type==='house').length<2&&k.wood>=10&&k.gold>=4){k.wood-=10;k.gold-=4;buildStructure(k,'house');k.houses++;k.brain+=.04;return;}
+  if(k.towers<2&&k.wood>=14&&k.gold>=8){k.wood-=14;k.gold-=8;buildStructure(k,'tower');k.towers++;k.brain+=.04;return;}
+  if(k.gold>=9&&k.food>=8&&k.soldiers<18){k.gold-=9;k.food-=8;k.soldiers+=2;k.brain+=.04;return;}
   if(enemy&&!armyBusy&&k.soldiers>=7&&k.food>=14&&distance<2100&&k.brain>2){
     k.food-=12;spawnArmy(k,enemy);event(k.name+' dispatches troops toward '+enemy.name+'.');
   }
-  // Learning bias: surviving long enough to defend and grow increases the
-  // chance of investing in walls before launching future expeditions.
   k.brain+=.04;
 }
 function moveWorkers(moveDt){
@@ -458,7 +484,7 @@ $('#pauseBtn').onclick=()=>{
 };
 $('#newWorldBtn').onclick=()=>createWorld(+$ ('#kingdomCount').value);
 $('#kingdomCount').onchange=e=>createWorld(+e.target.value);
-$('#speed').onchange=e=>speed=+e.target.value;
+$('#speed').onchange=e=>{speed=+e.target.value;$('#statusLabel').textContent='Simulation running · '+speed+'×';};
 window.addEventListener('resize',resize);
 resize();createWorld(16);cameraUpdate();
 window.__KINGDOMS_STARTED=true;
