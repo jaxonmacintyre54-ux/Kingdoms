@@ -41,6 +41,21 @@ function makeTerrain() {
   const riverPath = new THREE.CatmullRomCurve3(points);
   const river = new THREE.Mesh(new THREE.TubeGeometry(riverPath, 100, 2.6, 5, false), mat(0x477f9a));
   scene.add(river);
+  // Timber crossings align with the passable cells used by army pathfinding.
+  for(const z of [-75,75]){
+    const x=24+Math.sin(z*.025)*17,y=terrainHeight(x,z)+.55;
+    const bridge=new THREE.Group();bridge.position.set(x,y,z);
+    for(let i=0;i<7;i++){
+      const plank=new THREE.Mesh(new THREE.BoxGeometry(2.2,.28,5.2),shared.wood);
+      plank.position.x=(i-3)*2.05;bridge.add(plank);
+    }
+    const railMat=mat(0x59432e);
+    for(const side of [-1,1]){
+      const rail=new THREE.Mesh(new THREE.BoxGeometry(14,.25,.22),railMat);
+      rail.position.set(0,1.05,side*2.35);bridge.add(rail);
+    }
+    scene.add(bridge);
+  }
   // Small hills and wooded patches add visual terrain cues.
   for(let i=0;i<65;i++){
     const x=Math.random()*280-140,z=Math.random()*280-140;
@@ -194,10 +209,15 @@ function createWorld(n){
     addResource(['wood','food','gold'][i%3],x,z);
   }
   const spots=[];
+  const nearRiver=p=>{
+    const riverX=24+Math.sin(p.z*.025)*17;
+    const bridgeZone=Math.abs(Math.abs(p.z)-75)<10;
+    return Math.abs(p.x-riverX)<10&&!bridgeZone;
+  };
   for(let i=0;i<n;i++){
     let p,tries=0;
     do{p={x:Math.random()*220-110,z:Math.random()*220-110};tries++;}
-    while(tries<250&&spots.some(q=>Math.hypot(q.x-p.x,q.z-p.z)<25));
+    while(tries<250&&(spots.some(q=>Math.hypot(q.x-p.x,q.z-p.z)<25)||nearRiver(p)));
     spots.push(p);
     const k={id:i,name:names[i%names.length],color:colors[i%colors.length],x:p.x,z:p.z,
       wood:35,food:45,gold:30,soldiers:6,hp:100,wallLevel:0,brain:0,cool:0,alive:true,
