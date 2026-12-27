@@ -24,7 +24,7 @@ import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 const $=id=>document.getElementById(id),canvas=$('world');
 const renderer=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance'});
-renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));renderer.setSize(canvas.clientWidth,canvas.clientHeight,false);renderer.shadowMap.enabled=false;renderer.setClearColor(0x252d35);
+renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.25));renderer.setSize(canvas.clientWidth,canvas.clientHeight,false);renderer.shadowMap.enabled=false;renderer.setClearColor(0x252d35);
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x252d35);scene.fog=new THREE.Fog(0x252d35,390,1050);
 const camera=new THREE.PerspectiveCamera(48,1,.1,1500);camera.position.set(0,230,340);
 scene.add(new THREE.HemisphereLight(0xe4edf7,0x454b54,2.0));const sun=new THREE.DirectionalLight(0xffe4b9,2);sun.position.set(-100,220,80);scene.add(sun);
@@ -34,14 +34,14 @@ const groundMat=mat(0x626b73),gridMat=new THREE.GridHelper(440,44,0x9aa5ad,0x747
 const ground=new THREE.Mesh(new THREE.PlaneGeometry(440,440),groundMat);ground.rotation.x=-Math.PI/2;ground.position.y=-.1;scene.add(ground);
 const border=new THREE.Mesh(new THREE.BoxGeometry(440,1,440),new THREE.MeshBasicMaterial({color:0x9aa5ad,wireframe:true}));border.position.y=.4;scene.add(border);
 const floorDeco=new THREE.Group();scene.add(floorDeco);
-for(let i=0;i<85;i++){let x=(Math.random()-.5)*410,z=(Math.random()-.5)*410;if(Math.abs(x)<34&&Math.abs(z)<34)continue;let rock=new THREE.Mesh(new THREE.DodecahedronGeometry(1+Math.random()*2,0),mat(0x78818a));rock.position.set(x,.7,z);floorDeco.add(rock);}
+const rockGeo=new THREE.DodecahedronGeometry(1,0),rockMat=mat(0x78818a),rockInstances=new THREE.InstancedMesh(rockGeo,rockMat,85),rockDummy=new THREE.Object3D();let rockCount=0;for(let i=0;i<85;i++){let x=(Math.random()-.5)*410,z=(Math.random()-.5)*410;if(Math.abs(x)<34&&Math.abs(z)<34)continue;rockDummy.position.set(x,.7,z);let scale=1+Math.random()*2;rockDummy.scale.setScalar(scale);rockDummy.rotation.set(Math.random(),Math.random(),Math.random());rockDummy.updateMatrix();rockInstances.setMatrixAt(rockCount++,rockDummy.matrix);}rockInstances.count=rockCount;floorDeco.add(rockInstances);
 const playerBase=new THREE.Group();playerBase.position.set(0,0,155);scene.add(playerBase);
 const enemyBase=new THREE.Group();enemyBase.position.set(0,0,-190);scene.add(enemyBase);
 function fortress(g,color,label){const stone=mat(color),roof=mat(0x39484b);const core=new THREE.Mesh(new THREE.BoxGeometry(24,12,24),stone);core.position.y=6;g.add(core);for(let x of [-14,14])for(let z of [-14,14]){let t=new THREE.Mesh(new THREE.BoxGeometry(7,19,7),stone);t.position.set(x,9.5,z);g.add(t);let r=new THREE.Mesh(new THREE.ConeGeometry(5,7,4),roof);r.position.set(x,22,z);r.rotation.y=Math.PI/4;g.add(r);}const flag=new THREE.Mesh(new THREE.BoxGeometry(.5,16,.5),mat(0xddddc2));flag.position.set(0,22,0);g.add(flag);const cloth=new THREE.Mesh(new THREE.BoxGeometry(8,4,.3),mat(color));cloth.position.set(4,27,0);g.add(cloth);const ring=new THREE.Mesh(new THREE.TorusGeometry(23,.7,6,48),mat(color));ring.rotation.x=Math.PI/2;ring.position.y=.4;g.add(ring);}
 fortress(playerBase,0x429d83,'YOUR BASE');fortress(enemyBase,0xc65d50,'ENEMY BASE');
 const walls=[],troops=[],enemies=[],projectiles=[],effects=[];let gold=500,hp=100,enemyHp=500,wave=0,tool='wall',running=false,paused=false,gameOver=false,simSpeed=1,spawnClock=0,elapsed=0,dragBuild=null,preview=null,trainingReady=false,currentWave=null,playerTroopLosses=0,autoDefense=false,defenseThinkClock=0,defenseBuildCount=0;
 const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2(),groundPlane=new THREE.Plane(new THREE.Vector3(0,1,0),0);
-const wallMat=mat(0x9da8a4),rifleMat=mat(0x5bc79a),sniperMat=mat(0x71bce0),heavyMat=mat(0xd3ad61),enemyMat=mat(0xd65f56);
+const wallMat=mat(0x9da8a4),rifleMat=mat(0x5bc79a),sniperMat=mat(0x71bce0),heavyMat=mat(0xd3ad61),enemyMat=mat(0xd65f56);const projectileGeo=new THREE.SphereGeometry(.85,5,5),playerShotMat=new THREE.MeshBasicMaterial({color:0x9cf3cf}),enemyShotMat=new THREE.MeshBasicMaterial({color:0xff8065});
 const unitGeom={body:new THREE.CapsuleGeometry(1.2,2.4,3,6),head:new THREE.SphereGeometry(.9,7,6)};
 const gridSize=10,half=220;
 function cell(x,z){return {x:Math.round(x/gridSize),z:Math.round(z/gridSize)}}
@@ -124,9 +124,9 @@ function launchWave(){
 }
 function autoDefenseThink(dt){if(!autoDefense||!running||paused||gameOver)return;defenseThinkClock-=dt;if(defenseThinkClock>0)return;defenseThinkClock=1.25;const active=enemies.filter(e=>e.hp>0),threatX=active.length?active.reduce((s,e)=>s+e.x,0)/active.length:0,threatened=active.length>0,wallZ=threatened?clamp(112+Math.max(-12,Math.min(12,threatX*.08)),98,124):112;let built=0;if(walls.length<12&&gold>=15){const xs=[-45,-35,-25,-15,-5,5,15,25,35,45].sort((a,b)=>Math.abs(a-threatX)-Math.abs(b-threatX));for(const x of xs){if(buildWall(cell(x,wallZ),0,{x,z:wallZ})){built++;defenseBuildCount++;if(walls.length>=12||built>=2)break;}}}const desired=[['rifle',-45],['rifle',45],['sniper',-25],['heavy',25],['rifle',0]];for(const [type,x] of desired){if(troops.length>=5)break;if(!troops.some(t=>Math.abs(t.x-x)<8&&Math.abs(t.z-136)<12)&&spawnTroop(type,x,136)){built++;break;}}if(built){$('defenderPlan').textContent=threatened?'Reinforce '+(threatX< -10?'left':threatX>10?'right':'center'):'Build + garrison';addLog(threatened?'Defender AI reinforced the threatened lane.':'Defender AI expanded the perimeter and deployed a garrison.');}else $('defenderPlan').textContent=troops.length>=5?'Garrison ready':'Saving resources';}
 function nearestTroop(e){return troops.filter(t=>Math.hypot(t.x-e.x,t.z-e.z)<e.range+4).sort((a,b)=>Math.hypot(a.x-e.x,a.z-e.z)-Math.hypot(b.x-e.x,b.z-e.z))[0];}
-function shoot(a,b,enemy=false){const from=new THREE.Vector3(a.x,3,a.z),to=new THREE.Vector3(b.x,3,b.z),d=new THREE.Vector3().subVectors(to,from);const mesh=new THREE.Mesh(new THREE.SphereGeometry(.85,5,5),mat(enemy?0xff8065:0x9cf3cf));mesh.position.copy(from);scene.add(mesh);projectiles.push({mesh,from,to,life:.25,target:b,damage:a.damage,enemy});}
+function shoot(a,b,enemy=false){const from=new THREE.Vector3(a.x,3,a.z),to=new THREE.Vector3(b.x,3,b.z);const mesh=new THREE.Mesh(projectileGeo,enemy?enemyShotMat:playerShotMat);mesh.position.copy(from);scene.add(mesh);projectiles.push({mesh,from,to,life:.25,target:b,damage:a.damage,enemy});}
 function hitTarget(e,t,dt){if(e.cool>0)return;e.cool=e.type==='brute'?1.1:.85;shoot(e,t,true);}
-function update(dt){
+function update(dt,skipUi=false){
  elapsed+=dt;autoDefenseThink(dt);
  for(const t of [...troops]){
   t.cool-=dt;
@@ -164,11 +164,11 @@ function update(dt){
  }
  for(let i=projectiles.length-1;i>=0;i--)if(projectiles[i].life<=0)projectiles.splice(i,1);
  if(running&&!paused&&!gameOver){spawnClock-=dt;if(spawnClock<=0&&enemies.length===0){if(currentWave)learnFromBattle();launchWave();spawnClock=3;}if(hp<=0){hp=0;gameOver=true;running=false;learnFromBattle();addLog('Your base has fallen. The AI saved its successful attack pattern.');}}
- ui();
+ if(!skipUi)ui();
 }
 let last=0,acc=0;
-function animate(t){requestAnimationFrame(animate);const dt=Math.min(.04,(t-(last||t))/1000);last=t;if(running&&!paused&&!gameOver){if(simSpeed===1000){for(let i=0;i<40;i++)update(.5);}else{acc+=dt*simSpeed;let steps=0;while(acc>=.05&&steps<120){update(.05);acc-=.05;steps++;}}}controls.update();renderer.render(scene,camera);}
-function resize(){const w=canvas.clientWidth,h=canvas.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
+function animate(t){requestAnimationFrame(animate);const dt=Math.min(.04,(t-(last||t))/1000);last=t;if(running&&!paused&&!gameOver){if(simSpeed===1000){for(let i=0;i<40;i++)update(.5,true);ui();}else{acc+=dt*simSpeed;let steps=0;while(acc>=.05&&steps<120){update(.05,true);acc-=.05;steps++;}if(steps)ui();}}controls.update();renderer.render(scene,camera);}
+function resize(){const w=Math.max(1,canvas.clientWidth),h=Math.max(1,canvas.clientHeight);renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.25));renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
 window.addEventListener('resize',resize);
 function getPoint(e){const r=canvas.getBoundingClientRect();pointer.x=(e.clientX-r.left)/r.width*2-1;pointer.y=-(e.clientY-r.top)/r.height*2+1;raycaster.setFromCamera(pointer,camera);const p=new THREE.Vector3();return raycaster.ray.intersectPlane(groundPlane,p)?{x:p.x,z:p.z}:null;}
 function placeTroopLine(a,b,type){const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);if(len<5)return spawnTroop(type,a.x,a.z)?1:0;const angle=Math.round(Math.atan2(dz,dx)/(Math.PI/12))*Math.PI/12,dir={x:Math.cos(angle),z:Math.sin(angle)},n=Math.max(2,Math.floor(len/9));let count=0;for(let i=0;i<n;i++){const t=i/(n-1)-.5;if(spawnTroop(type,(a.x+b.x)/2+dir.x*len*t,(a.z+b.z)/2+dir.z*len*t))count++;}return count;}
