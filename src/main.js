@@ -61,25 +61,26 @@ function makeTerrain() {
     crown.scale.set(radius*.73,height*.34,radius*.73);crown.position.set(x,terrainHeight(x,z)+height*.55,z);terrainGroup.add(crown);
   }
 
-  // A thick raised blue river tube guarantees a clearly visible river above the terrain.
-  const riverPoints=[];
-  for(let i=0;i<=240;i++){
-    const z=-WORLD/2+i*WORLD/240,x=240+Math.sin(z*.0025)*170+Math.sin(z*.006)*45;
-    riverPoints.push(new THREE.Vector3(x,terrainHeight(x,z)+3,z));
+  // Flat water ribbon in a shallow carved visual channel.
+  const riverPositions=[],riverIndices=[],riverSteps=320,riverHalfWidth=27,waterY=-18;
+  for(let i=0;i<=riverSteps;i++){
+    const z=-WORLD/2+i*WORLD/riverSteps,x=240+Math.sin(z*.0025)*170+Math.sin(z*.006)*45;
+    riverPositions.push(x-riverHalfWidth,waterY,z,x+riverHalfWidth,waterY,z);
+    if(i<riverSteps){const a=i*2;riverIndices.push(a,a+2,a+1,a+1,a+2,a+3);}
   }
-  const riverCurve=new THREE.CatmullRomCurve3(riverPoints);
-  const riverMat=new THREE.MeshStandardMaterial({color:0x168fd0,roughness:.22,metalness:.12});
-  const river=new THREE.Mesh(new THREE.TubeGeometry(riverCurve,900,24,10,false),riverMat);
-  terrainGroup.add(river);
+  const riverGeo=new THREE.BufferGeometry();riverGeo.setAttribute('position',new THREE.Float32BufferAttribute(riverPositions,3));riverGeo.setIndex(riverIndices);riverGeo.computeVertexNormals();
+  const riverMat=new THREE.MeshStandardMaterial({color:0x168fd0,roughness:.22,metalness:.08,side:THREE.DoubleSide});
+  terrainGroup.add(new THREE.Mesh(riverGeo,riverMat));
   const bankMat=mat(0xc1a36a);
   for(const side of [-1,1]){
-    const bankPoints=[];
-    for(let i=0;i<=240;i++){
-      const z=-WORLD/2+i*WORLD/240,x=240+Math.sin(z*.0025)*170+Math.sin(z*.006)*45+side*29;
-      bankPoints.push(new THREE.Vector3(x,terrainHeight(x,z)+.8,z));
+    const bankPositions=[],bankIndices=[];
+    for(let i=0;i<=riverSteps;i++){
+      const z=-WORLD/2+i*WORLD/riverSteps,x=240+Math.sin(z*.0025)*170+Math.sin(z*.006)*45+side*31;
+      bankPositions.push(x-2,waterY+1,z,x+2,waterY+1,z);
+      if(i<riverSteps){const a=i*2;bankIndices.push(a,a+2,a+1,a+1,a+2,a+3);}
     }
-    const bank=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(bankPoints),900,4,5,false),bankMat);
-    terrainGroup.add(bank);
+    const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(bankPositions,3));geo.setIndex(bankIndices);geo.computeVertexNormals();
+    terrainGroup.add(new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:0xc1a36a,side:THREE.DoubleSide})));
   }
   for(const z of [-750,750]){
     const x=240+Math.sin(z*.0025)*170+Math.sin(z*.006)*45,y=terrainHeight(x,z)+28,bridge=new THREE.Group();bridge.position.set(x,y,z);
@@ -121,12 +122,38 @@ function addResource(type,x,z){
   else{const m=new THREE.Mesh(new THREE.DodecahedronGeometry(5),resourceMaterials[type]||resourceMaterials.food);m.position.y=3;g.add(m);}
   scene.add(g);nodes.push({type,x,z,stock:100,mesh:g});
 }
+function makeClaimGeometry(k,radius,ring=false){
+  const radial=ring?2:9,segments=72,positions=[],indices=[];
+  for(let j=0;j<=radial;j++){
+    const t=j/radial,rr=ring?.985+.015*t:t;
+    for(let i=0;i<=segments;i++){
+      const a=i/segments*Math.PI*2,nx=Math.cos(a)*rr,nz=Math.sin(a)*rr;
+      positions.push(nx,nz,terrainHeight(k.x+nx*radius,k.z+nz*radius)-terrainHeight(k.x,k.z)+.85);
+    }
+  }
+  for(let j=0;j<radial;j++)for(let i=0;i<segments;i++){
+    const a=j*(segments+1)+i,b=a+segments+1;
+    indices.push(a,b,a+1,b,b+1,a+1);
+  }
+  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setIndex(indices);geo.computeVertexNormals();return geo;
+}
+function updateClaim(k,force=false){
+  if(!k.claimMesh)return;
+  if(!force&&Math.abs(k.landRadius-(k.claimGeometryRadius||0))<4)return;
+  k.claimGeometryRadius=k.landRadius;
+  k.claimMesh.geometry.dispose();k.claimMesh.geometry=makeClaimGeometry(k,k.landRadius,false);
+  k.claimRing.geometry.dispose();k.claimRing.geometry=makeClaimGeometry(k,k.landRadius,true);
+  const base=terrainHeight(k.x,k.z)+.25;
+  k.claimMesh.position.set(k.x,base,k.z);k.claimRing.position.set(k.x,base,k.z);
+  k.claimMesh.scale.set(k.landRadius,k.landRadius,1);k.claimRing.scale.set(k.landRadius,k.landRadius,1);
+}
 function makeSettlementAnchor(k){
-  // Invisible home anchor; the kingdom starts with no visible buildings.
   const g=new THREE.Group();g.position.set(k.x,terrainHeight(k.x,k.z),k.z);scene.add(g);k.group=g;
-  const cm=new THREE.Mesh(new THREE.CircleGeometry(1,48),new THREE.MeshBasicMaterial({color:k.color,transparent:true,opacity:.13,side:THREE.DoubleSide,depthWrite:false}));cm.rotation.x=-Math.PI/2;cm.position.set(k.x,terrainHeight(k.x,k.z)+1.5,k.z);cm.scale.set(65,65,1);scene.add(cm);
-  const cr=new THREE.Mesh(new THREE.RingGeometry(.985,1,48),new THREE.MeshBasicMaterial({color:k.color,transparent:true,opacity:.8,side:THREE.DoubleSide}));cr.rotation.x=-Math.PI/2;cr.position.copy(cm.position);cr.scale.copy(cm.scale);scene.add(cr);
-  k.claimMesh=cm;k.claimRing=cr;k.landRadius=65;
+  const cm=new THREE.Mesh(makeClaimGeometry(k,65,false),new THREE.MeshBasicMaterial({color:k.color,transparent:true,opacity:.13,side:THREE.DoubleSide,depthWrite:false}));
+  cm.rotation.x=-Math.PI/2;scene.add(cm);
+  const cr=new THREE.Mesh(makeClaimGeometry(k,65,true),new THREE.MeshBasicMaterial({color:k.color,transparent:true,opacity:.8,side:THREE.DoubleSide}));
+  cr.rotation.x=-Math.PI/2;scene.add(cr);
+  k.claimMesh=cm;k.claimRing=cr;k.landRadius=65;k.claimGeometryRadius=0;updateClaim(k,true);
   k.wallParts=[];k.buildings=[];k.wallLevel=0;k.towerLevel=0;
 }
 function buildWall(k){
@@ -162,7 +189,7 @@ function buildWall(k){
   // Build a continuous overlapping section along the perimeter tangent.
   // The extra length bridges the chord gap between neighboring wall slots.
   const tangentX=-Math.sin(best.a),tangentZ=Math.cos(best.a);
-  const halfLength=2.75;
+  const halfLength=4.0;
   const x1=k.x+best.lx-tangentX*halfLength,z1=k.z+best.lz-tangentZ*halfLength;
   const x2=k.x+best.lx+tangentX*halfLength,z2=k.z+best.lz+tangentZ*halfLength;
   const y1=terrainHeight(x1,z1),y2=terrainHeight(x2,z2);
@@ -170,7 +197,7 @@ function buildWall(k){
   const slope=Math.atan2(y2-y1,halfLength*2);
   const wallMat=shared.wallStone||(shared.wallStone=mat(0xc2c0b3));
   const wallAngle=-best.a-Math.PI/2;
-  const seg=box(k.group,5.5,3.45,1.65,wallMat,best.lx,ground+1.725,best.lz);
+  const seg=box(k.group,8.0,3.45,1.65,wallMat,best.lx,ground+1.725,best.lz);
   seg.rotation.set(0,wallAngle,slope);
   const cap=box(k.group,1.0,.55,1.82,shared.stone,best.lx,ground+3.72,best.lz);
   cap.rotation.y=wallAngle;
@@ -360,7 +387,7 @@ function ai(k){
   const total=k.policy.terrain+k.policy.pressure+k.policy.spacing;
   k.policy.terrain/=total;k.policy.pressure/=total;k.policy.spacing/=total;
   k.lastHp=k.hp;k.learningSamples++;
-  k.landRadius=Math.min(520,k.landRadius+.7);k.claimMesh.scale.set(k.landRadius,k.landRadius,1);k.claimRing.scale.set(k.landRadius,k.landRadius,1);
+  k.landRadius=Math.min(520,k.landRadius+.7);updateClaim(k);
   k.food=Math.max(0,k.food-.11-k.soldiers*.012);
   if(k.granaries)k.food=Math.min(180,k.food+k.granaries*.025);
   if(k.markets)k.gold=Math.min(160,k.gold+k.markets*.035);
@@ -418,7 +445,7 @@ function moveArmies(moveDt){
         t.hp-=Math.max(1,a.count*(owner.blacksmiths? .72:.55)-t.wallLevel*.22-garrison*.025);
         if(t.hp<=0){
           t.alive=false;owner.gold+=30;owner.soldiers+=Math.ceil(a.count/2);
-          owner.landRadius=Math.min(700,owner.landRadius+t.landRadius*.55);owner.claimMesh.scale.set(owner.landRadius,owner.landRadius,1);owner.claimRing.scale.set(owner.landRadius,owner.landRadius,1);t.claimMesh.material.color.set(owner.color);t.claimRing.material.color.set(owner.color);t.claimMesh.material.opacity=.16;
+          owner.landRadius=Math.min(700,owner.landRadius+t.landRadius*.55);updateClaim(owner,true);t.claimMesh.material.color.set(owner.color);t.claimRing.material.color.set(owner.color);t.claimMesh.material.opacity=.16;
           event(t.name+' has been conquered by '+owner.name+'.');
           scene.remove(t.group);scene.remove(a.mesh);armies.splice(armies.indexOf(a),1);
         }
