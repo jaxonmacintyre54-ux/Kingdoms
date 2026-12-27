@@ -286,6 +286,9 @@ function nearest(k,type){
   let best=null,d0=Infinity;
   for(const n of nodes)if((n.type===type||(type==='food'&&n.type==='animals'))&&n.stock>5){
     const dx=n.x-k.x,dz=n.z-k.z,d=Math.hypot(dx,dz);
+    // Ordinary workers never walk through the river; only bridge-capable
+    // claimers/armies can change banks in the current simulation.
+    if(riverSide(n.x,n.z)!==riverSide(k.x,k.z))continue;
     const angle=Math.atan2(dz,dx),sector=((Math.round(angle/(Math.PI*2)*72)%72)+72)%72;
     const localEdge=k.landRadius+(k.borderOffsets?.[sector]||0)-12;
     if(d*d<=Math.max(70,localEdge)**2&&d<d0){d0=d;best=n;}
@@ -523,7 +526,7 @@ function ai(k){
   }
 
   // Fortifications are deliberately limited unless an enemy is nearby.
-  const shouldFortify=threatened||k.hp<75||personality.name==='Guardian'&&k.wallLevel<6;
+  const shouldFortify=threatened||k.hp<75||personality.name==='Guardian'&&k.wallLevel<6||(k.landRadius>100&&k.wallLevel<4&&k.wood>=12);
   if(shouldFortify&&k.wallLevel<wallLimit&&k.wood>=12){
     const chance=Math.min(.9,.35*personality.wall+.25*k.learned.defense);
     if(Math.random()<chance){k.wood-=12;buildWall(k);return;}
