@@ -164,7 +164,7 @@ function buildWall(k){
   // The long axis follows the circle tangent; adjacent segments overlap slightly
   // so their ends meet even on the curved perimeter.
   const seg=box(k.group,4.05,3.25,1.45,wallMat,best.lx,ground+1.625,best.lz);
-  seg.rotation.y=best.a-Math.PI/2;
+  seg.rotation.y=-best.a-Math.PI/2;
   box(k.group,.72,.65,1.62,shared.stone,best.lx,ground+3.55,best.lz).rotation.y=best.a-Math.PI/2;
   k.wallParts.push(seg);
 }
@@ -353,7 +353,9 @@ function ai(k){
   k.policy.terrain/=total;k.policy.pressure/=total;k.policy.spacing/=total;
   k.lastHp=k.hp;k.learningSamples++;
   k.landRadius=Math.min(520,k.landRadius+.7);k.claimMesh.scale.set(k.landRadius,k.landRadius,1);k.claimRing.scale.set(k.landRadius,k.landRadius,1);
-  k.food=Math.max(0,k.food-.11-k.soldiers*.012);\n  if(k.granaries)k.food=Math.min(180,k.food+k.granaries*.025);\n  if(k.markets)k.gold=Math.min(160,k.gold+k.markets*.035);
+  k.food=Math.max(0,k.food-.11-k.soldiers*.012);
+  if(k.granaries)k.food=Math.min(180,k.food+k.granaries*.025);
+  if(k.markets)k.gold=Math.min(160,k.gold+k.markets*.035);
   if(k.food<10){const farm=k.buildings.filter(b=>b.type==='farm').length;if(k.wood>=8&&farm<3){k.wood-=8;buildStructure(k,'farm');k.farms++;event(k.name+' expands its farmland.');}k.brain+=.04;return;}
   if(k.wood<14||k.gold<8){k.brain+=.04;return;}
   if(k.buildings.length===0){k.wood-=14;k.gold-=8;buildStructure(k,'hall');event(k.name+' begins construction of its first hall.');k.brain+=.04;return;}
