@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#14251b">
+  <title>Kingdoms — 3D AI Strategy</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="importmap">
+    {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div><h1>KINGDOMS</h1><p>3D AI medieval strategy simulator</p></div>
+    <div class="toolbar">
+      <button id="pauseBtn">Pause</button><button id="newWorldBtn">New world</button>
+    </div>
+  </header>
+  <main>
+    <section class="viewport">
+      <canvas id="world"></canvas>
+      <div class="hud"><span id="dayLabel">Day 1</span><span id="statusLabel">Simulation running</span></div>
+      <div class="help">Left-drag: orbit · Right-drag: pan · Wheel: zoom · WASD: move camera</div>
+    </section>
+    <aside class="sidebar">
+      <section class="panel"><h2>World</h2>
+        <label for="kingdomCount">Kingdoms</label>
+        <select id="kingdomCount"><option>4</option><option>8</option><option selected>16</option><option>24</option><option>32</option></select>
+        <label for="speed">Simulation speed</label><select id="speed"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+      </section>
+      <section class="panel"><h2>Realm report</h2><div class="stats">
+        <div><small>Kingdoms</small><b id="aliveCount">16</b></div>
+        <div><small>Workers</small><b id="workerCount">64</b></div>
+        <div><small>Armies</small><b id="armyCount">0</b></div>
+        <div><small>Troops</small><b id="troopCount">96</b></div>
+      </div></section>
+      <section class="panel"><h2>Kingdoms</h2><div id="kingdomList"></div></section>
+      <section class="panel"><h2>World events</h2><div id="eventLog">A new age begins…</div></section>
+    </aside>
+  </main>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
