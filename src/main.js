@@ -130,7 +130,14 @@ function makeClaimGeometry(k,radius,ring=false){
       const a=i/segments*Math.PI*2,nx=Math.cos(a),nz=Math.sin(a);
       const offsets=k.borderOffsets;
       const oi=Math.round(i/segments*72)%72;
-      const deform=offsets?offsets[oi]:0;
+      // Smooth neighboring frontier samples so growth forms rounded lobes,
+      // never a single sharp spike at the claimer's last position.
+      let deform=0,weight=0;
+      if(offsets)for(let n=-5;n<=5;n++){
+        const w=6-Math.abs(n),v=offsets[(oi+n+72)%72]||0;
+        deform+=v*w;weight+=w;
+      }
+      deform=weight?deform/weight:0;
       const localR=rr*(1+deform/radius);
       positions.push(nx*localR,-nz*localR,terrainHeight(k.x+nx*localR*radius,k.z+nz*localR*radius)-terrainHeight(k.x,k.z)+.85);
     }
@@ -290,6 +297,30 @@ const PATH_CELL=40, PATH_HALF=80;
 function pathKey(ix,iz){return iz*PATH_HALF+ix;}
 function worldCell(x,z){return {ix:Math.max(0,Math.min(PATH_HALF-1,Math.floor((x+WORLD/2)/PATH_CELL))),iz:Math.max(0,Math.min(PATH_HALF-1,Math.floor((z+WORLD/2)/PATH_CELL)))};}
 function cellWorld(ix,iz){return {x:-WORLD/2+(ix+.5)*PATH_CELL,z:-WORLD/2+(iz+.5)*PATH_CELL};}
+const riverXAt=z=>240+Math.sin(z*.0025)*170+Math.sin(z*.006)*45;
+const riverSide=(x,z)=>Math.sign(x-riverXAt(z))||1;
+function makeClaimerBoat(w){
+  if(w.boatMesh)return;
+  const boat=new THREE.Group();
+  const hull=new THREE.Mesh(new THREE.BoxGeometry(5,.65,9),shared.wood);boat.add(hull);
+  const rim=new THREE.Mesh(new THREE.BoxGeometry(5.8,.45,10),shared.leather);rim.position.y=.35;boat.add(rim);
+  boat.position.set(w.mesh.position.x,-17,w.mesh.position.z);
+  scene.add(boat);w.boatMesh=boat;
+}
+function addClaimTrail(k,x,z,amount=1.2){
+  k.borderOffsets??=new Float32Array(72);
+  const angle=Math.atan2(z-k.z,x-k.x),center=((Math.round(angle/(Math.PI*2)*72)%72)+72)%72;
+  const distance=Math.hypot(x-k.x,z-k.z);
+  const edge=k.landRadius+(k.borderOffsets[center]||0);
+  if(distance<edge-2)return;
+  const strength=Math.min(amount,Math.max(.12,(distance-edge+8)*.035));
+  for(let n=-7;n<=7;n++){
+    const idx=(center+n+72)%72;
+    const weight=Math.exp(-(n*n)/(2*3.4*3.4));
+    k.borderOffsets[idx]=Math.min(110,(k.borderOffsets[idx]||0)+strength*weight);
+  }
+  k.borderDirty=true;
+}
 function blockedCell(ix,iz){
   const {x,z}=cellWorld(ix,iz),riverX=240+Math.sin(z*.0025)*170+Math.sin(z*.006)*45;
   const bridge=Math.abs(z+750)<45||Math.abs(z-750)<45;
@@ -489,7 +520,7 @@ function moveWorkers(moveDt){
     if(w.role==='claimer'){
       if(w.state==='claim-idle'){
         const candidates=[];
-        k.borderOffsets??=Array(72).fill(0);
+        k.borderOffsets??=new Float32Array(72);
         for(let a=0;a<24;a++){
           const angle=(a/24)*Math.PI*2;
           const sector=Math.round(angle/(Math.PI*2)*72)%72;
@@ -499,38 +530,48 @@ function moveWorkers(moveDt){
           if(!conflict)candidates.push({x,z,angle,sector,score:Math.random()});
         }
         candidates.sort((a,b)=>b.score-a.score);
-        const p=candidates[0];if(p){w.targetX=p.x;w.targetZ=p.z;w.state='claim-move';}
+        const p=candidates[0];
+        if(p){
+          w.targetX=p.x;w.targetZ=p.z;w.route=[{x:p.x,z:p.z}];w.routeIndex=0;w.usingBoat=false;
+          const fromSide=riverSide(w.mesh.position.x,w.mesh.position.z),toSide=riverSide(p.x,p.z);
+          if(fromSide!==toSide){
+            if(k.boats>0){
+              w.usingBoat=true;k.boats--;makeClaimerBoat(w);
+              event(k.name+' sends its land claimer across the river by boat.');
+            }else{
+              const bridges=[-750,750].map(z=>({z,x:riverXAt(z)}))
+                .sort((a,b)=>Math.hypot(a.x-w.mesh.position.x,a.z-w.mesh.position.z)+Math.hypot(a.x-p.x,a.z-p.z)-Math.hypot(b.x-w.mesh.position.x,b.z-w.mesh.position.z)-Math.hypot(b.x-p.x,b.z-p.z));
+              const bridge=bridges[0],side=fromSide;
+              w.route=[{x:bridge.x+side*38,z:bridge.z},{x:bridge.x-side*38,z:bridge.z},{x:p.x,z:p.z}];
+              event(k.name+' land claimer is routing to a bridge to cross the river.');
+            }
+          }
+          w.state='claim-move';
+        }
       }
       if(w.state==='claim-move'||w.state==='claiming'){
-        const dx=w.targetX-w.mesh.position.x,dz=w.targetZ-w.mesh.position.z,d=Math.hypot(dx,dz);
-        if(w.state==='claim-move'&&d>3){
-          const step=Math.min(10*moveDt,d),nx=w.mesh.position.x+dx/d*step,nz=w.mesh.position.z+dz/d*step;
-          w.mesh.position.set(nx,terrainHeight(nx,nz)+.1,nz);w.mesh.rotation.y=Math.atan2(dx,dz);
-        }else if(w.state==='claim-move'){
-          w.state='claiming';w.timer=0;
-          event(k.name+' land claimer has reached new ground.');
-        }else if((w.timer+=moveDt)>=1.8){
-          const actual=Math.hypot(w.mesh.position.x-k.x,w.mesh.position.z-k.z);
-          if(actual>0){
-            // Expand only the frontier sector where the claimer physically arrived.
-            // The kingdom's base radius stays unchanged; neighboring sectors blend
-            // into the new local bulge instead of inflating the whole circle.
-            k.borderOffsets??=Array(72).fill(0);
-            const angle=Math.atan2(w.targetZ-k.z,w.targetX-k.x);
-            const sector=Math.round(angle/(Math.PI*2)*72)%72;
-            const before=k.borderOffsets[sector]||0;
-            const growth=Math.min(18,Math.max(5,actual-k.landRadius+12));
-            k.borderOffsets[sector]=Math.min(95,before+growth);
-            for(let n=-3;n<=3;n++){
-              const idx=(sector+n+72)%72;
-              const blend=1-Math.abs(n)/4;
-              k.borderOffsets[idx]=Math.min(95,(k.borderOffsets[idx]||0)+growth*blend*.72);
-            }
-            k.learned.expansion=Math.min(1,(k.learned.expansion||.5)+.003);
-            k.borderDirty=true;updateClaim(k,true);
-            event(k.name+' expands its frontier where its land claimer arrived.');
+        if(w.state==='claim-move'){
+          const point=w.route?.[w.routeIndex]||{x:w.targetX,z:w.targetZ};
+          const dx=point.x-w.mesh.position.x,dz=point.z-w.mesh.position.z,d=Math.hypot(dx,dz);
+          if(d>3){
+            const step=Math.min((w.usingBoat?9:10)*moveDt,d),nx=w.mesh.position.x+dx/d*step,nz=w.mesh.position.z+dz/d*step;
+            w.mesh.position.set(nx,(w.usingBoat&&Math.abs(nx-riverXAt(nz))<34?-17:terrainHeight(nx,nz)+.1),nz);
+            w.mesh.rotation.y=Math.atan2(dx,dz);
+            if(w.boatMesh)w.boatMesh.position.set(nx,-18,nz);
+            addClaimTrail(k,nx,nz,w.usingBoat?1.05:1.35);
+          }else if(w.route&&w.routeIndex<w.route.length-1){
+            w.routeIndex++;
+          }else{
+            w.state='claiming';w.timer=0;
+            event(k.name+' land claimer has reached new ground.');
           }
-          w.state='claim-idle';
+        }else if((w.timer+=moveDt)>=1.8){
+          addClaimTrail(k,w.mesh.position.x,w.mesh.position.z,5);
+          k.learned.expansion=Math.min(1,(k.learned.expansion||.5)+.003);
+          k.borderDirty=true;updateClaim(k,true);
+          event(k.name+' expands its frontier along the land claimer route.');
+          if(w.boatMesh){scene.remove(w.boatMesh);w.boatMesh=null;}
+          w.usingBoat=false;w.state='claim-idle';
         }
       }
       continue;
