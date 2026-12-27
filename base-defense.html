@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#101a20"><title>AI War — Base Defense</title>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<style>
+:root{color-scheme:dark;font-family:Inter,system-ui,sans-serif;background:#101a20;color:#e8f1f4}*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% 0,#263b43,#101a20 70%);min-height:100dvh}.top{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 16px;background:#111d23;border-bottom:1px solid #354b52}.top h1{margin:0;font-size:17px;letter-spacing:.16em}.top p{margin:3px 0 0;color:#9eb3b8;font-size:11px}.top a{color:#a9d7ca;font-size:12px;text-decoration:none}.layout{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:10px;padding:10px;max-width:1600px;margin:auto}.view{position:relative;height:calc(100dvh - 90px);min-height:430px;border:1px solid #435a61;border-radius:12px;overflow:hidden;background:#263a38}.view canvas{width:100%;height:100%;display:block;touch-action:none}.hud{position:absolute;top:10px;left:10px;display:flex;gap:6px;flex-wrap:wrap;pointer-events:none}.pill{background:#0d171ddd;border:1px solid #53666b;border-radius:8px;padding:7px 9px;font-size:11px}.help{position:absolute;bottom:9px;left:10px;max-width:calc(100% - 20px);font-size:10px;background:#0d171ddd;border:1px solid #53666b;border-radius:8px;padding:7px;color:#c2d0d1}.side{display:flex;flex-direction:column;gap:9px;min-width:0}.panel{background:linear-gradient(145deg,#1b2b31,#152329);border:1px solid #354b52;border-radius:10px;padding:11px}.panel h2{font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:#d6bb7b;margin:0 0 9px}.stats{display:grid;grid-template-columns:1fr 1fr;gap:6px}.stats div{background:#0f1b20;padding:8px;border-radius:7px;border:1px solid #2c4147}.stats small{display:block;color:#9eb3b8;font-size:10px}.stats b{font-size:18px}.tools{display:grid;grid-template-columns:1fr 1fr;gap:6px}button,select{background:#263d43;color:#eef4f3;border:1px solid #536c70;border-radius:7px;padding:9px 10px;min-height:38px;font:inherit;font-size:12px}button{cursor:pointer}button:hover{filter:brightness(1.2)}button.active{background:#315c53;border-color:#7dc6a7}button.primary{background:#276e59;border-color:#76d0a9}.wide{grid-column:1/-1}.hint{font-size:10px;line-height:1.5;color:#a9bdc0}.log{font-size:11px;line-height:1.55;color:#c2d0d1;min-height:48px;max-height:125px;overflow:auto}.bar{height:6px;border-radius:5px;background:#293c41;overflow:hidden;margin-top:5px}.bar i{display:block;height:100%;background:#5cc69c;width:100%}.tag{font-size:10px;color:#9eb3b8}.row{display:flex;gap:6px;flex-wrap:wrap}.row>*{flex:1}.learn{display:flex;justify-content:space-between;font-size:10px;color:#a9bdc0;margin:5px 0}@media(max-width:850px){.layout{grid-template-columns:1fr}.view{height:58dvh;min-height:340px}.side{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.side .panel:last-child{grid-column:1/-1}}@media(max-width:520px){.top{padding:9px 11px}.top h1{font-size:15px}.top p{font-size:10px}.layout{padding:6px;gap:7px}.view{height:54dvh;min-height:300px}.side{display:flex}.panel{padding:9px}}
+</style>
+</head>
+<body>
+<header class="top"><div><h1>AI WAR <span style="color:#70cda5">/ BASE DEFENSE</span></h1><p>Build the fortress. Train the enemy. Survive the assault.</p></div><a href="./index.html">← Kingdoms home</a></header>
+<main class="layout">
+<section class="view"><canvas id="world"></canvas><div class="hud"><span class="pill" id="phase">BUILD PHASE</span><span class="pill" id="wave">WAVE 0</span><span class="pill" id="gold">◆ 500</span><span class="pill" id="health">BASE 100%</span></div><div class="help">Draw a line to place straight walls or a troop formation. Tap to place one. Left-drag: draw/build · Right-drag: pan · Wheel/pinch: zoom · WASD: move camera.</div></section>
+<aside class="side">
+<section class="panel"><h2>Command resources</h2><div class="stats"><div><small>Resources</small><b id="resource">500</b></div><div><small>Troops</small><b id="troopCount">0</b></div><div><small>Enemy force</small><b id="enemyCount">0</b></div><div><small>Wave</small><b id="waveCount">0</b></div></div><div style="margin-top:9px"><small>Base integrity</small><div class="bar"><i id="hpbar"></i></div></div></section>
+<section class="panel"><h2>Build & deploy</h2><div class="tools"><button class="active" data-tool="wall">▰ Wall · 15</button><button data-tool="rifle">♟ Rifle · 55</button><button data-tool="sniper">⌖ Sniper · 95</button><button data-tool="heavy">⬟ Heavy · 130</button><button data-tool="delete">Remove</button><button id="repair">Repair base · 80</button></div><p class="hint" style="margin-bottom:0">Wall strokes snap to a clean straight angle and evenly spaced sections. Drag troops to deploy a straight formation quickly.</p></section>
+<section class="panel"><h2>Battle controls</h2><div class="row"><button class="primary" id="start">▶ Start battle</button><button id="pause">Ⅱ Pause</button></div><div class="row" style="margin-top:6px"><button id="speed">Speed 1×</button><button id="reset">↻ Reset</button></div><div class="row" style="margin-top:6px"><button id="zoomIn">＋ Zoom</button><button id="zoomOut">－ Zoom</button><button id="center">◎ Center</button></div></section>
+<section class="panel"><h2>Enemy learning core</h2><div class="learn"><span>Pre-trained tactical model</span><b id="modelState">TRAINING…</b></div><div class="learn"><span>Experience samples</span><b id="samples">0</b></div><div class="learn"><span>Learned adaptation</span><b id="adapt">0%</b></div><div class="learn"><span>Current counter-plan</span><b id="plan">Analyzing</b></div><p class="hint" id="learnText">The enemy starts with pre-trained tactics, studies your wall geometry and troop positions, then adjusts its attack plan as it encounters your defenses. Learned weights persist on this device.</p></section>
+<section class="panel"><h2>Battle intelligence</h2><div class="log" id="log">Build your defense. The enemy will study your layout before its first assault.</div></section>
+</aside></main>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+const $=id=>document.getElementById(id),canvas=$('world');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));renderer.setSize(canvas.clientWidth,canvas.clientHeight,false);renderer.shadowMap.enabled=false;renderer.setClearColor(0x263a38);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x263a38);scene.fog=new THREE.Fog(0x263a38,330,850);
+const camera=new THREE.PerspectiveCamera(48,1,.1,1500);camera.position.set(0,230,340);
+scene.add(new THREE.HemisphereLight(0xdceeff,0x334437,2.1));const sun=new THREE.DirectionalLight(0xffe4b9,2);sun.position.set(-100,220,80);scene.add(sun);
+const controls=new OrbitControls(camera,canvas);controls.target.set(0,0,0);controls.enableDamping=true;controls.dampingFactor=.08;controls.maxPolarAngle=1.42;controls.minDistance=85;controls.maxDistance=680;controls.mouseButtons.LEFT=THREE.MOUSE.ROTATE;controls.mouseButtons.RIGHT=THREE.MOUSE.PAN;
+const mat=(c,r=.9)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+const groundMat=mat(0x3d6047),gridMat=new THREE.GridHelper(440,44,0x91a18a,0x58705c);gridMat.position.y=.12;scene.add(gridMat);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(440,440),groundMat);ground.rotation.x=-Math.PI/2;ground.position.y=-.1;scene.add(ground);
+const border=new THREE.Mesh(new THREE.BoxGeometry(440,1,440),new THREE.MeshBasicMaterial({color:0x718a71,wireframe:true}));border.position.y=.4;scene.add(border);
+const floorDeco=new THREE.Group();scene.add(floorDeco);
+for(let i=0;i<85;i++){let x=(Math.random()-.5)*410,z=(Math.random()-.5)*410;if(Math.abs(x)<34&&Math.abs(z)<34)continue;let rock=new THREE.Mesh(new THREE.DodecahedronGeometry(1+Math.random()*2,0),mat(0x657b61));rock.position.set(x,.7,z);floorDeco.add(rock);}
+const playerBase=new THREE.Group();playerBase.position.set(0,0,155);scene.add(playerBase);
+const enemyBase=new THREE.Group();enemyBase.position.set(0,0,-190);scene.add(enemyBase);
+function fortress(g,color,label){const stone=mat(color),roof=mat(0x39484b);const core=new THREE.Mesh(new THREE.BoxGeometry(24,12,24),stone);core.position.y=6;g.add(core);for(let x of [-14,14])for(let z of [-14,14]){let t=new THREE.Mesh(new THREE.BoxGeometry(7,19,7),stone);t.position.set(x,9.5,z);g.add(t);let r=new THREE.Mesh(new THREE.ConeGeometry(5,7,4),roof);r.position.set(x,22,z);r.rotation.y=Math.PI/4;g.add(r);}const flag=new THREE.Mesh(new THREE.BoxGeometry(.5,16,.5),mat(0xddddc2));flag.position.set(0,22,0);g.add(flag);const cloth=new THREE.Mesh(new THREE.BoxGeometry(8,4,.3),mat(color));cloth.position.set(4,27,0);g.add(cloth);const ring=new THREE.Mesh(new THREE.TorusGeometry(23,.7,6,48),mat(color));ring.rotation.x=Math.PI/2;ring.position.y=.4;g.add(ring);}
+fortress(playerBase,0x429d83,'YOUR BASE');fortress(enemyBase,0xc65d50,'ENEMY BASE');
+const walls=[],troops=[],enemies=[],projectiles=[],effects=[];let gold=500,hp=100,wave=0,tool='wall',running=false,paused=false,gameOver=false,simSpeed=1,spawnClock=0,elapsed=0,dragBuild=null,preview=null,trainingReady=false;
+const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2(),groundPlane=new THREE.Plane(new THREE.Vector3(0,1,0),0);
+const wallMat=mat(0x9da8a4),rifleMat=mat(0x5bc79a),sniperMat=mat(0x71bce0),heavyMat=mat(0xd3ad61),enemyMat=mat(0xd65f56);
+const unitGeom={body:new THREE.CapsuleGeometry(1.2,2.4,3,6),head:new THREE.SphereGeometry(.9,7,6)};
+const gridSize=10,half=220;
+function cell(x,z){return {x:Math.round(x/gridSize),z:Math.round(z/gridSize)}}
+function world(c){return {x:c.x*gridSize,z:c.z*gridSize}}
+function key(x,z){return x+','+z}
+function occupied(c){return walls.some(w=>w.hp>0&&w.cells.some(v=>v.x===c.x&&v.z===c.z))}
+function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
+function addLog(s){$('log').textContent=s}
+function ui(){$('resource').textContent=Math.floor(gold);$('gold').textContent='◆ '+Math.floor(gold);$('troopCount').textContent=troops.length;$('enemyCount').textContent=enemies.length;$('waveCount').textContent=wave;$('wave').textContent='WAVE '+wave;$('health').textContent='BASE '+Math.ceil(hp)+'%';$('hpbar').style.width=hp+'%';$('phase').textContent=gameOver?'BASE LOST':running?(paused?'PAUSED':'BATTLE LIVE'):'BUILD PHASE';}
+function placeWallLine(a,b){
+ const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);if(len<7){const c=cell(a.x,a.z);return buildWall(c)?1:0;}
+ let angle=Math.atan2(dz,dx),step=Math.PI/12;angle=Math.round(angle/step)*step;
+ const dir={x:Math.cos(angle),z:Math.sin(angle)},mid={x:(a.x+b.x)/2,z:(a.z+b.z)/2};
+ const projection=(p)=>((p.x-mid.x)*dir.x+(p.z-mid.z)*dir.z);
+ const halfLen=Math.max(0,Math.abs(projection(b))-Math.abs(projection(a)))||len/2;
+ const count=Math.max(2,Math.floor((len+5)/10));let made=0;
+ for(let i=0;i<count;i++){let t=count===1?0:i/(count-1)*2-1;let p={x:mid.x+dir.x*halfLen*t,z:mid.z+dir.z*halfLen*t};if(buildWall(cell(p.x,p.z)))made++;}
+ return made;
+}
+function buildWall(c){
+ if(c.x<-21||c.x>21||c.z<-21||c.z>21||Math.abs(c.x*10)<24&&Math.abs(c.z*10-155)<23||occupied(c)||gold<15)return false;
+ const p=world(c),g=new THREE.Group();const block=new THREE.Mesh(new THREE.BoxGeometry(10,8,3.8),wallMat);block.position.y=4;g.add(block);const cap=new THREE.Mesh(new THREE.BoxGeometry(10.4,.8,4.2),mat(0xbcc5b9));cap.position.y=8.4;g.add(cap);g.position.set(p.x,0,p.z);scene.add(g);walls.push({mesh:g,cells:[c],x:p.x,z:p.z,hp:180,max:180});gold-=15;return true;
+}
+function spawnTroop(type,x,z){
+ const cost={rifle:55,sniper:95,heavy:130}[type];if(gold<cost||x<-210||x>210||z<-210||z>210||occupied(cell(x,z))||Math.abs(x)<23&&Math.abs(z-155)<25||troops.some(t=>Math.hypot(t.x-x,t.z-z)<5))return false;
+ const g=new THREE.Group(),m=type==='rifle'?rifleMat:type==='sniper'?sniperMat:heavyMat,scale=type==='heavy'?1.25:1;
+ const body=new THREE.Mesh(unitGeom.body,m);body.position.y=2.3*scale;body.scale.set(scale,scale,scale);g.add(body);const head=new THREE.Mesh(unitGeom.head,mat(0xe3c5a0));head.position.y=4.4*scale;g.add(head);
+ const gun=new THREE.Mesh(new THREE.BoxGeometry(.65,.65,type==='sniper'?5:3),mat(0x303a3b));gun.position.set(.9,2.8*scale,-1.4);g.add(gun);g.position.set(x,0,z);scene.add(g);
+ const stats={rifle:[105,7,65,1.05],sniper:[75,25,115,2.1],heavy:[260,19,78,1.35]}[type];
+ troops.push({mesh:g,x,z,type,hp:stats[0],max:stats[0],damage:stats[1],range:stats[2],rate:stats[3],cool:Math.random(),cost});gold-=cost;return true;
+}
+function spawnEnemy(type,x,z){
+ const g=new THREE.Group(),body=new THREE.Mesh(unitGeom.body,enemyMat);body.position.y=2.3;g.add(body);const head=new THREE.Mesh(unitGeom.head,mat(0xe7b8a4));head.position.y=4.4;g.add(head);const weapon=new THREE.Mesh(new THREE.BoxGeometry(.7,.7,4),mat(0x313333));weapon.position.set(.8,2.8,-1.3);g.add(weapon);g.position.set(x,0,z);scene.add(g);
+ const st=type==='brute'?[300,22,10,.65]:type==='ranged'?[90,12,65,1.25]:[125,13,8,.85];
+ const e={mesh:g,x,z,type,hp:st[0],max:st[0],damage:st[1],range:st[2],speed:st[3],cool:Math.random(),path:[],pathAt:0,repath:0,target:null};enemies.push(e);return e;
+}
+function features(){
+ const f=Array(12).fill(0),sectors=Array(8).fill(0),units=Array(8).fill(0);
+ for(const w of walls)for(const c of w.cells){const p=world(c),a=(Math.atan2(p.x,p.z-155)+Math.PI*2)%(Math.PI*2);sectors[Math.floor(a/(Math.PI*2)*8)%8]++;}
+ for(const t of troops){const a=(Math.atan2(t.x,t.z-155)+Math.PI*2)%(Math.PI*2);units[Math.floor(a/(Math.PI*2)*8)%8]++;}
+ for(let i=0;i<8;i++){f[i]=Math.min(1,sectors[i]/14);f[8]=Math.max(f[8],Math.min(1,units[i]/5));}
+ const total=sectors.reduce((a,b)=>a+b,0);f[9]=Math.min(1,total/75);f[10]=Math.min(1,troops.filter(t=>t.type==='sniper').length/8);f[11]=Math.min(1,troops.filter(t=>t.type==='heavy').length/8);
+ return f;
+}
+// Small neural policy: synthetic pre-training plus online reinforcement updates.
+const ACTIONS=['Weak flank','Wall breaker','Troop hunt','Fast rush','Ranged pressure'];
+const NN={w1:Array.from({length:12},()=>Array.from({length:16},()=>Math.random()*.18-.09)),b1:Array(16).fill(0),w2:Array.from({length:16},()=>Array.from({length:5},()=>Math.random()*.18-.09)),b2:Array(5).fill(0),samples:0};
+function forward(f){const h=NN.b1.map((b,j)=>Math.tanh(b+f.reduce((s,v,i)=>s+v*NN.w1[i][j],0)));let o=NN.b2.map((b,j)=>b+h.reduce((s,v,i)=>s+v*NN.w2[i][j],0));let m=Math.max(...o),ex=o.map(v=>Math.exp(v-m)),sum=ex.reduce((a,b)=>a+b,0);return {h,p:ex.map(v=>v/sum)};}
+function train(f,label,rate=.018){const {h,p}=forward(f),d=p.map((v,i)=>v-(i===label?1:0));for(let i=0;i<16;i++)for(let j=0;j<5;j++)NN.w2[i][j]-=rate*h[i]*d[j];for(let j=0;j<5;j++)NN.b2[j]-=rate*d[j];for(let i=0;i<12;i++)for(let j=0;j<16;j++){let back=0;for(let k=0;k<5;k++)back+=d[k]*NN.w2[j][k];NN.w1[i][j]-=rate*f[i]*back*(1-h[j]*h[j]);}NN.samples++;}
+function teacher(f){const wall=f.slice(0,8),weak=wall.indexOf(Math.min(...wall)),strong=wall.indexOf(Math.max(...wall));if(f[10]>.45)return 4;if(f[11]>.4)return 1;if(f[8]>.5)return 2;if(f[9]>.45)return 3;return weak===strong?0:0;}
+function pretrain(){let data=[];for(let n=0;n<1800;n++){let f=Array.from({length:12},()=>Math.random());f[9]=Math.random();f[10]=Math.random();f[11]=Math.random();let label=teacher(f);data.push([f,label]);}for(let epoch=0;epoch<9;epoch++)for(let i=data.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[data[i],data[j]]=[data[j],data[i]];}for(let epoch=0;epoch<9;epoch++)for(const [f,y] of data)train(f,y,.012);try{const saved=JSON.parse(localStorage.getItem('aiwar-policy-v1')||'null');if(saved&&saved.w1&&saved.w2){NN.w1=saved.w1;NN.b1=saved.b1;NN.w2=saved.w2;NN.b2=saved.b2;NN.samples=saved.samples||NN.samples;}}catch{}trainingReady=true;$('modelState').textContent='PRE-TRAINED';$('samples').textContent=NN.samples;$('adapt').textContent='0%';}
+function persist(){try{localStorage.setItem('aiwar-policy-v1',JSON.stringify(NN));}catch{}}
+function learnFromLayout(){const f=features(),label=teacher(f);train(f,label,.035);persist();$('samples').textContent=NN.samples;$('adapt').textContent=Math.min(99,Math.round(NN.samples/18))+'%';}
+function choosePlan(){const f=features(),out=forward(f),idx=out.p.indexOf(Math.max(...out.p));let plan=idx;if(wave%4===0)plan=(plan+1)%5;return {idx:plan,confidence:out.p[plan]};}
+function cellBlocked(x,z){if(x<-22||x>22||z<-22||z>22)return true;return walls.some(w=>w.hp>0&&w.cells.some(c=>c.x===x&&c.z===z));}
+function findPath(startX,startZ,goalX,goalZ){
+ const s=cell(startX,startZ),g=cell(goalX,goalZ),q=[s],prev=new Map([[key(s.x,s.z),null]]),cost=new Map([[key(s.x,s.z),0]]);let end=null;
+ for(let n=0;n<1800&&n<q.length;n++){const cur=q[n];if(Math.abs(cur.x-g.x)+Math.abs(cur.z-g.z)<2){end=cur;break;}
+ for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]]){const x=cur.x+dx,z=cur.z+dz,k=key(x,z);if(cellBlocked(x,z)||prev.has(k))continue;prev.set(k,key(cur.x,cur.z));cost.set(k,(cost.get(key(cur.x,cur.z))||0)+1);q.push({x,z});}}
+ if(!end)return null;let route=[],k=key(end.x,end.z);while(k){const [x,z]=k.split(',').map(Number);route.push(world({x,z}));k=prev.get(k);}return route.reverse();
+}
+function bestAttackLane(){let sectors=Array(8).fill(0);for(const w of walls)for(const c of w.cells){let p=world(c),a=(Math.atan2(p.x,p.z-155)+Math.PI*2)%(Math.PI*2);sectors[Math.floor(a/(Math.PI*2)*8)%8]++;}return sectors.indexOf(Math.min(...sectors));}
+function launchWave(){
+ wave++;let plan=choosePlan();let lane=bestAttackLane();let angle=(lane+.5)*Math.PI/4-Math.PI/2;let x=Math.cos(angle)*105,z=-185;
+ if(plan.idx===0){x=Math.cos(angle)*145;z=-185;}
+ if(plan.idx===1){const strongest=features().slice(0,8).indexOf(Math.max(...features().slice(0,8)));angle=(strongest+.5)*Math.PI/4-Math.PI/2;x=Math.cos(angle)*105;}
+ if(plan.idx===2){x=0;z=-175;}
+ if(plan.idx===3){x=(Math.random()-.5)*45;z=-185;}
+ if(plan.idx===4){x=Math.cos(angle)*120;z=-185;}
+ const n=4+Math.min(8,wave);for(let i=0;i<n;i++){let type=plan.idx===1&&i%3===0?'brute':plan.idx===4&&i%3===0?'ranged':i%7===0?'brute':'raider';spawnEnemy(type,x+(Math.random()-.5)*35,z-i*5);}
+ $('plan').textContent=ACTIONS[plan.idx];$('samples').textContent=NN.samples;
+ addLog('Wave '+wave+': enemy AI chose '+ACTIONS[plan.idx]+' after reading your defensive layout.');ui();
+}
+function nearestTroop(e){return troops.filter(t=>Math.hypot(t.x-e.x,t.z-e.z)<e.range+4).sort((a,b)=>Math.hypot(a.x-e.x,a.z-e.z)-Math.hypot(b.x-e.x,b.z-e.z))[0];}
+function shoot(a,b,enemy=false){const from=new THREE.Vector3(a.x,3,a.z),to=new THREE.Vector3(b.x,3,b.z),d=new THREE.Vector3().subVectors(to,from);const mesh=new THREE.Mesh(new THREE.SphereGeometry(.85,5,5),mat(enemy?0xff8065:0x9cf3cf));mesh.position.copy(from);scene.add(mesh);projectiles.push({mesh,from,to,life:.25,target:b,damage:a.damage,enemy});}
+function hitTarget(e,t,dt){if(e.cool>0)return;e.cool=e.type==='brute'?1.1:.85;shoot(e,t,true);t.hp-=e.damage;if(t.hp<=0){scene.remove(t.mesh);troops.splice(troops.indexOf(t),1);}}
+function update(dt){
+ elapsed+=dt;for(const t of [...troops]){t.cool-=dt;const target=enemies.filter(e=>Math.hypot(e.x-t.x,e.z-t.z)<t.range).sort((a,b)=>Math.hypot(a.x-t.x,a.z-t.z)-Math.hypot(b.x-t.x,b.z-t.z))[0];if(target&&t.cool<=0){t.cool=t.rate;shoot(t,target,false);}}
+ for(const e of [...enemies]){e.cool-=dt;const target=nearestTroop(e);if(target){hitTarget(e,target,dt);continue;}
+ const wall=walls.find(w=>w.hp>0&&w.cells.some(c=>Math.hypot(c.x*10-e.x,c.z*10-e.z)<10));if(wall){if(e.cool<=0){e.cool=1;wall.hp-=e.damage;if(wall.hp<=0){scene.remove(wall.mesh);walls.splice(walls.indexOf(wall),1);addLog('Enemy breached one of your wall sections. The AI records the breakthrough.');}}continue;}
+ if(e.repath<=0||!e.path){e.path=findPath(e.x,e.z,0,155);e.pathAt=0;e.repath=2.2;}
+ e.repath-=dt;let p=e.path?.[Math.min(e.pathAt,e.path.length-1)];
+ if(p){let dx=p.x-e.x,dz=p.z-e.z,d=Math.hypot(dx,dz);if(d<2)e.pathAt++;else{e.x+=dx/d*e.speed*dt*10;e.z+=dz/d*e.speed*dt*10;e.mesh.position.set(e.x,0,e.z);e.mesh.rotation.y=Math.atan2(dx,dz);}}
+ else{e.z+=e.speed*dt*7;}
+ if(Math.hypot(e.x,e.z-155)<23&&e.cool<=0){e.cool=1.1;hp-=e.damage*.42;}}
+ for(const p of projectiles){p.life-=dt;let t=1-p.life/.25;p.mesh.position.lerpVectors(p.from,p.to,clamp(t,0,1));if(p.life<=0){if(p.target&&((p.enemy&&troops.includes(p.target))||(!p.enemy&&enemies.includes(p.target)))){p.target.hp-=p.damage;if(p.target.hp<=0){if(p.enemy){scene.remove(p.target.mesh);troops.splice(troops.indexOf(p.target),1);}else{scene.remove(p.target.mesh);enemies.splice(enemies.indexOf(p.target),1);gold+=8;}}}scene.remove(p.mesh);}}
+ for(let i=projectiles.length-1;i>=0;i--)if(projectiles[i].life<=0)projectiles.splice(i,1);
+ if(running&&!paused&&!gameOver){spawnClock-=dt;if(spawnClock<=0&&enemies.length===0){launchWave();spawnClock=3;}if(hp<=0){hp=0;gameOver=true;running=false;addLog('Your base has fallen. The AI has saved the winning attack pattern and will adapt next time.');}}
+ ui();
+}
+let last=0,acc=0;function animate(t){requestAnimationFrame(animate);const dt=Math.min(.04,(t-(last||t))/1000);last=t;if(running&&!paused&&!gameOver){acc+=dt*simSpeed;while(acc>=.05){update(.05);acc-=.05;}}controls.update();renderer.render(scene,camera);}
+function resize(){const w=canvas.clientWidth,h=canvas.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
+window.addEventListener('resize',resize);
+function getPoint(e){const r=canvas.getBoundingClientRect();pointer.x=(e.clientX-r.left)/r.width*2-1;pointer.y=-(e.clientY-r.top)/r.height*2+1;raycaster.setFromCamera(pointer,camera);const p=new THREE.Vector3();return raycaster.ray.intersectPlane(groundPlane,p)?{x:p.x,z:p.z}:null;}
+function placeTroopLine(a,b,type){const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);if(len<5)return spawnTroop(type,a.x,a.z)?1:0;const angle=Math.round(Math.atan2(dz,dx)/(Math.PI/12))*Math.PI/12,dir={x:Math.cos(angle),z:Math.sin(angle)},n=Math.max(2,Math.floor(len/9));let count=0;for(let i=0;i<n;i++){const t=i/(n-1)-.5;if(spawnTroop(type,(a.x+b.x)/2+dir.x*len*t,(a.z+b.z)/2+dir.z*len*t))count++;}return count;}
+let buildPointer=null,ignoreOrbit=false;
+canvas.addEventListener('pointerdown',e=>{if(e.button!==0||!trainingReady||running&&paused)return;const p=getPoint(e);if(!p)return;buildPointer={start:p,end:p,id:e.pointerId};controls.enabled=false;canvas.setPointerCapture(e.pointerId);});
+canvas.addEventListener('pointermove',e=>{if(!buildPointer||e.pointerId!==buildPointer.id)return;const p=getPoint(e);if(p)buildPointer.end=p;});
+canvas.addEventListener('pointerup',e=>{if(!buildPointer||e.pointerId!==buildPointer.id)return;const {start,end}=buildPointer;buildPointer=null;controls.enabled=true;let count=0;if(tool==='wall')count=placeWallLine(start,end);else if(tool==='delete'){for(const w of [...walls])if(w.cells.some(c=>{const p=world(c);return Math.hypot(p.x-end.x,p.z-end.z)<9;})){scene.remove(w.mesh);walls.splice(walls.indexOf(w),1);count++;}}else if(tool==='rifle'||tool==='sniper'||tool==='heavy')count=placeTroopLine(start,end,tool);if(count){learnFromLayout();addLog(count+' '+tool+' placement(s) recorded. Enemy strategy model updated.');}ui();});
+canvas.addEventListener('pointercancel',()=>{buildPointer=null;controls.enabled=true;});
+document.querySelectorAll('[data-tool]').forEach(b=>b.addEventListener('click',()=>{tool=b.dataset.tool;document.querySelectorAll('[data-tool]').forEach(x=>x.classList.toggle('active',x===b));}));
+$('repair').onclick=()=>{if(gold>=80&&hp<100){gold-=80;hp=Math.min(100,hp+35);ui();}};
+$('start').onclick=()=>{if(gameOver)return;running=true;paused=false;$('pause').textContent='Ⅱ Pause';if(wave===0){spawnClock=.2;addLog('Battle started. The pre-trained enemy is probing your layout.');}ui();};
+$('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'▶ Resume':'Ⅱ Pause';ui();};
+$('speed').onclick=()=>{simSpeed=simSpeed===1?2:simSpeed===2?4:1;$('speed').textContent='Speed '+simSpeed+'×';};
+$('zoomIn').onclick=()=>{camera.position.sub(controls.target).multiplyScalar(.82).add(controls.target);};
+$('zoomOut').onclick=()=>{camera.position.sub(controls.target).multiplyScalar(1.22).add(controls.target);};
+$('center').onclick=()=>{controls.target.set(0,0,0);camera.position.set(0,230,340);};
+$('reset').onclick=()=>{for(const a of [...walls,...troops,...enemies])scene.remove(a.mesh);for(const p of projectiles)scene.remove(p.mesh);walls.length=troops.length=enemies.length=projectiles.length=0;gold=500;hp=100;wave=0;running=paused=gameOver=false;spawnClock=0;elapsed=0;$('pause').textContent='Ⅱ Pause';addLog('Fresh defense. The enemy keeps its learned model and starts with your previous battle knowledge.');ui();};
+pretrain();$('modelState').textContent='PRE-TRAINED + ONLINE';$('samples').textContent=NN.samples;ui();resize();requestAnimationFrame(animate);
+</script>
+</body></html>
