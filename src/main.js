@@ -131,7 +131,7 @@ function chooseEnemy(k){
 }
 
 const PATH_CELL=4, PATH_HALF=40;
-function pathKey(ix,iz){return iz*PATH_CELL+ix;}
+function pathKey(ix,iz){return iz*PATH_HALF+ix;}
 function worldCell(x,z){return {ix:Math.max(0,Math.min(PATH_HALF-1,Math.floor((x+WORLD/2)/PATH_CELL))),iz:Math.max(0,Math.min(PATH_HALF-1,Math.floor((z+WORLD/2)/PATH_CELL)))};}
 function cellWorld(ix,iz){return {x:-WORLD/2+(ix+.5)*PATH_CELL,z:-WORLD/2+(iz+.5)*PATH_CELL};}
 function blockedCell(ix,iz){
@@ -171,7 +171,7 @@ function findPath(sx,sz,tx,tz){
   }
   if(!found)return [];
   const route=[];let id=gid;
-  while(id!==sid){const iz=Math.floor(id/PATH_CELL),ix=id-iz*PATH_CELL;route.push(cellWorld(ix,iz));id=came.get(id);if(id===undefined)return [];}
+  while(id!==sid){const iz=Math.floor(id/PATH_HALF),ix=id-iz*PATH_HALF;route.push(cellWorld(ix,iz));id=came.get(id);if(id===undefined)return [];}
   route.reverse();route.push({x:tx,z:tz});return route;
 }
 
