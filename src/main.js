@@ -151,7 +151,7 @@ function worldCell(x,z){return {ix:Math.max(0,Math.min(PATH_HALF-1,Math.floor((x
 function cellWorld(ix,iz){return {x:-WORLD/2+(ix+.5)*PATH_CELL,z:-WORLD/2+(iz+.5)*PATH_CELL};}
 function blockedCell(ix,iz){
   const {x,z}=cellWorld(ix,iz),riverX=24+Math.sin(z*.025)*17;
-  const bridge=Math.abs(z+75)<8||Math.abs(z-75)<8;
+  const bridge=Math.abs(z+75)<4.5||Math.abs(z-75)<4.5;
   return Math.abs(x-riverX)<5.5&&!bridge;
 }
 class MinHeap{
@@ -211,7 +211,7 @@ function createWorld(n){
   const spots=[];
   const nearRiver=p=>{
     const riverX=24+Math.sin(p.z*.025)*17;
-    const bridgeZone=Math.abs(Math.abs(p.z)-75)<10;
+    const bridgeZone=Math.abs(Math.abs(p.z)-75)<5;
     return Math.abs(p.x-riverX)<10&&!bridgeZone;
   };
   for(let i=0;i<n;i++){
