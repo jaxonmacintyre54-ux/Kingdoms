@@ -98,7 +98,7 @@ function makeTerrain() {
 const colors=['#e45e57','#61a8e2','#e0b34f','#78c779','#b28ce0','#df83aa','#5ec5ba','#d28a55','#8fa8e3','#b6c65c','#dc8068','#72b8b1','#c29a60','#91c987','#ce86c9','#a3b6d3'];
 const names=['Ashen','Bluehaven','Goldcrest','Greenwatch','Moonfall','Roseguard','Tideholm','Ironvale','Stormkeep','Mosswood','Emberfall','Mistmoor','Highridge','Oakheart','Duskfort','Frostwall'];
 const kingdoms=[],workers=[],armies=[],nodes=[];
-let paused=false,tick=0,speed=1,last=0,acc=0,camYaw=.7,camPitch=.8,camDist=1900,target=new THREE.Vector3(),drag=null;
+let paused=false,tick=0,speed=1,last=0,acc=0,camYaw=.7,camPitch=.8,camDist=520,target=new THREE.Vector3(),drag=null;
 
 function box(parent,w,h,d,material,x,y,z){
   const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);
@@ -257,6 +257,11 @@ function createWorld(n){
     kingdoms.push(k);makeSettlementAnchor(k);
     for(let j=0;j<4;j++)newWorker(k,j);
   }
+  if(kingdoms.length){
+    target.set(kingdoms.reduce((v,k)=>v+k.x,0)/kingdoms.length,0,kingdoms.reduce((v,k)=>v+k.z,0)/kingdoms.length);
+    target.y=terrainHeight(target.x,target.z);
+    cameraUpdate();
+  }
   updateUI();event('A new map has been settled. Scouts are assessing nearby resources and terrain.');
 }
 function event(message){
@@ -379,7 +384,7 @@ canvas.addEventListener('pointermove',e=>{
   activePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
   if(activePointers.size>=2&&touchGesture){
     const mid=pointerMidpoint(),dist=pointerDistance();
-    camDist=Math.max(80,Math.min(3600,touchGesture.camDist-(dist-touchGesture.distance)*.45));
+    camDist=Math.max(80,Math.min(6500,touchGesture.camDist-(dist-touchGesture.distance)*.45));
     const scale=camDist*.003;
     target.x=touchGesture.targetX-(mid.x-touchGesture.midX)*Math.cos(camYaw)*scale+(mid.y-touchGesture.midY)*Math.sin(camYaw)*scale;
     target.z=touchGesture.targetZ+(mid.x-touchGesture.midX)*Math.sin(camYaw)*scale+(mid.y-touchGesture.midY)*Math.cos(camYaw)*scale;
@@ -408,7 +413,7 @@ function releasePointer(e){
 }
 canvas.addEventListener('pointerup',releasePointer);
 canvas.addEventListener('pointercancel',releasePointer);
-canvas.addEventListener('wheel',e=>{e.preventDefault();camDist=Math.max(80,Math.min(3600,camDist+e.deltaY*.8));cameraUpdate();},{passive:false});
+canvas.addEventListener('wheel',e=>{e.preventDefault();camDist=Math.max(80,Math.min(6500,camDist+e.deltaY*.8));cameraUpdate();},{passive:false});
 window.addEventListener('keydown',e=>{
   const f=e.key.toLowerCase(),s=camDist*.035;
   if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(f)){
