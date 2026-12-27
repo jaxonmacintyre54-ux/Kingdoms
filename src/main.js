@@ -77,9 +77,9 @@ function makeTerrain() {
   }
   for(const z of [-750,750]){
     const x=240+Math.sin(z*.0025)*170+Math.sin(z*.006)*45,y=terrainHeight(x,z)+28,bridge=new THREE.Group();bridge.position.set(x,y,z);
-    for(let i=0;i<7;i++){const plank=new THREE.Mesh(new THREE.BoxGeometry(2.2,.32,5.2),shared.wood);plank.position.x=(i-3)*2.05;bridge.add(plank);}
+    for(let i=0;i<24;i++){const plank=new THREE.Mesh(new THREE.BoxGeometry(2.2,.32,58),shared.wood);plank.position.x=(i-11.5)*2.05;bridge.add(plank);}
     const railMat=mat(0x59432e);
-    for(const side of [-1,1]){const rail=new THREE.Mesh(new THREE.BoxGeometry(14,.25,.22),railMat);rail.position.set(0,1.05,side*2.35);bridge.add(rail);}
+    for(const side of [-1,1]){const rail=new THREE.Mesh(new THREE.BoxGeometry(50,.25,.22),railMat);rail.position.set(0,1.05,side*2.35);bridge.add(rail);}
     scene.add(bridge);
   }
   for(let i=0;i<1050;i++){
@@ -152,7 +152,7 @@ function buildStructure(k,type){
 }
 function nearest(k,type){
   let best=null,d0=Infinity;
-  for(const n of nodes)if(n.type===type&&n.stock>5){
+  for(const n of nodes)if((n.type===type||(type==='food'&&n.type==='animals'))&&n.stock>5){
     const d=(n.x-k.x)**2+(n.z-k.z)**2;
     if(d<d0){d0=d;best=n;}
   }
@@ -284,7 +284,7 @@ function ai(k){
 function moveWorkers(moveDt){
   for(const w of workers){
     const k=kingdoms[w.owner];if(!k?.alive)continue;
-    if(w.state==='idle'){w.kind=k.food<18?'food':k.wood<22?'wood':k.gold<16?'gold':w.kind;const n=nearest(k,w.kind);if(n){w.node=n;w.state='out';}}
+    if(w.state==='idle'){w.kind=k.food<18?'food':k.wood<22?'wood':k.gold<16?'gold':k.iron<10?'iron':k.bronze<10?'bronze':k.stone<12?'stone':w.kind;const n=nearest(k,w.kind);if(n){w.node=n;w.state='out';}}
     if(!w.node)continue;
     const home=w.state==='home',tx=home?k.x:w.node.x,tz=home?k.z:w.node.z;
     const dx=tx-w.mesh.position.x,dz=tz-w.mesh.position.z,d=Math.hypot(dx,dz);
@@ -325,7 +325,7 @@ function moveArmies(moveDt){
 function step(){
   tick++;
   for(const k of kingdoms)ai(k);
-  moveWorkers(.5);moveArmies(.5);
+  // Unit movement is updated every rendered frame for smooth motion.
   for(const n of nodes)n.stock=Math.min(100,n.stock+.012);
   if(tick%8===0)updateUI();
 }
